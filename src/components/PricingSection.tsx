@@ -1,0 +1,333 @@
+import React, { useState } from 'react';
+import { Check, Sparkles, Shield, Zap, ChevronDown } from 'lucide-react';
+
+interface PricingSectionProps {
+  plans?: Plan[];
+  faqs?: { q: string; a: string }[];
+  onSelectPlan: (planName: string) => void;
+}
+
+interface Plan {
+  id: string;
+  name: string;
+  tagline: string;
+  monthlyPrice: number;
+  annualPrice: number;
+  accounts: string;
+  popular?: boolean;
+  features: string[];
+  cta: string;
+}
+
+const PLANS: Plan[] = [
+  {
+    id: 'starter',
+    name: 'Starter',
+    tagline: 'Perfect for individual traders mirroring personal & evaluation accounts.',
+    monthlyPrice: 19,
+    annualPrice: 15,
+    accounts: 'Up to 3 Connected Accounts',
+    features: [
+      '1 Master + 2 Slave Cloud Accounts',
+      'MT4, MT5, cTrader & DXtrade Supported',
+      'Sub-20ms Cloud Execution (No VPS)',
+      'Fixed Lot & Risk % Multiplier',
+      'Auto Symbol Mapping',
+      'Email & Ticket Support',
+    ],
+    cta: 'Start 7-Day Free Trial',
+  },
+  {
+    id: 'pro',
+    name: 'Pro Trader',
+    tagline: 'Built for multi-funded prop traders & cross-platform automation.',
+    monthlyPrice: 49,
+    annualPrice: 39,
+    accounts: 'Up to 15 Connected Accounts',
+    popular: true,
+    features: [
+      'Unlimited Masters & up to 15 Accounts',
+      'All 10+ Platforms (incl. Tradovate, NinjaTrader, Fortex)',
+      'TradingView Alert Webhooks Included',
+      'Sub-12ms Dedicated LD4 / NY4 Cloud Node',
+      'Equity Protector & Daily Drawdown Guard',
+      'Prop Firm Randomized Micro-Delay Mode',
+      'Priority 24/7 Live Chat Support',
+    ],
+    cta: 'Start 7-Day Free Trial',
+  },
+  {
+    id: 'scale',
+    name: 'Prop Firm Scale',
+    tagline: 'High-volume institutional cloud copying for signal rooms & account managers.',
+    monthlyPrice: 119,
+    annualPrice: 95,
+    accounts: 'Up to 50 Connected Accounts',
+    features: [
+      'Up to 50 Simultaneous Cloud Accounts',
+      'All 10+ Platforms + LMax & FXCM FIX API',
+      'Multi-Master Groups & Reverse Copying',
+      'Sub-10ms Ultra-Low Latency Routing',
+      'Custom REST API & Webhook Triggers',
+      'Dedicated Account Manager & 99.99% SLA',
+    ],
+    cta: 'Start 7-Day Free Trial',
+  },
+];
+
+const PRICING_QUESTIONS = [
+  {
+    q: 'Can I switch plans later?',
+    a: 'Yes. Upgrade, downgrade, or switch between monthly and annual billing anytime directly from your NexaCopier dashboard. Changes take effect smoothly on your next billing cycle.',
+  },
+  {
+    q: 'What happens after the 7-day free trial?',
+    a: 'You can explore the Cloud Cockpit and test live cross-platform copying across your accounts for 7 full days. Choose a paid plan when you are ready to keep copying uninterrupted—or cancel before day 7 with zero charge.',
+  },
+  {
+    q: 'How many accounts do I need for the trade copier?',
+    a: 'You need at least 2 trading accounts: 1 Master account (signal source, or a TradingView webhook) and 1 or more Slave accounts to receive copied trades. Starter supports up to 3 accounts, Pro Trader up to 15, and Prop Firm Scale up to 50.',
+  },
+  {
+    q: 'Does one subscription cover unlimited accounts?',
+    a: 'Each plan includes a dedicated cloud account slot tier (3, 15, or 50 simultaneous accounts) with unlimited Master groups and unlimited trades per day. Need 100+ institutional accounts? Contact us for a custom cluster.',
+  },
+  {
+    q: 'Do you offer refunds?',
+    a: 'Every workspace starts with a 7-Day Free Trial so you can verify execution speed and broker compatibility risk-free. If you experience a verified technical issue within 7 days of your initial charge, contact support@nexacopier.com for a prompt refund review.',
+  },
+  {
+    q: 'Is there a setup fee or VPS cost?',
+    a: 'No setup fees and no VPS required. NexaCopier runs 100% in the cloud on our collocated LD4, NY4, and TY3 servers—saving you $30–$60/month in third-party VPS hosting.',
+  },
+  {
+    q: 'What payment methods do you accept?',
+    a: 'We accept all major credit and debit cards (Visa, Mastercard, American Express), Apple Pay, Google Pay, and institutional invoicing for annual Scale or Enterprise workspaces.',
+  },
+  {
+    q: 'Can I cancel anytime?',
+    a: 'Yes. There are no long-term contracts or lock-ins. You can cancel your subscription in one click from your billing settings, and your cloud connections remain active through the end of your paid period.',
+  },
+];
+
+export const PricingSection: React.FC<PricingSectionProps> = ({
+  plans,
+  faqs,
+  onSelectPlan,
+}) => {
+  const [billing, setBilling] = useState<'monthly' | 'annual'>('annual');
+  const [openQuestion, setOpenQuestion] = useState<number | null>(0);
+  const activePlans = plans && plans.length > 0 ? plans : PLANS;
+  const activeFaqs = faqs && faqs.length > 0 ? faqs : PRICING_QUESTIONS;
+
+  return (
+    <section
+      id="pricing"
+      className="py-24 sm:py-28 bg-slate-50 dark:bg-[#0B0F16] border-t border-slate-200/70 dark:border-white/8 transition-colors"
+    >
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10">
+        {/* Heading */}
+        <div className="text-center max-w-3xl mx-auto mb-12">
+          <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 mb-4">
+            💎 Transparent Cloud Pricing
+          </span>
+          <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+            Simple Plans.{' '}
+            <span className="font-serif-accent text-emerald-600 dark:text-emerald-400 font-normal text-4xl sm:text-[54px]">
+              Zero Hidden Fees.
+            </span>
+          </h2>
+          <p className="mt-4 text-base sm:text-lg text-slate-600 dark:text-slate-400">
+            Every plan includes a full-featured <strong className="text-slate-900 dark:text-white">7-Day Free Trial</strong>. Cancel anytime in one click.
+          </p>
+
+          {/* Monthly / Annual Billing Toggle */}
+          <div className="mt-8 inline-flex items-center gap-3 p-1.5 rounded-full bg-white dark:bg-[#111620] border border-slate-200 dark:border-white/10 shadow-sm">
+            <button
+              type="button"
+              onClick={() => setBilling('monthly')}
+              className={`cursor-pointer px-5 py-2 rounded-full text-sm font-semibold transition ${
+                billing === 'monthly'
+                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              Monthly
+            </button>
+            <button
+              type="button"
+              onClick={() => setBilling('annual')}
+              className={`cursor-pointer inline-flex items-center gap-2 px-5 py-2 rounded-full text-sm font-semibold transition ${
+                billing === 'annual'
+                  ? 'bg-emerald-500 text-slate-950 shadow-[0_0_20px_rgba(16,185,129,0.35)]'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <span>Annual</span>
+              <span
+                className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                  billing === 'annual'
+                    ? 'bg-slate-950/15 text-slate-950'
+                    : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
+                Save 20%
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Pricing Cards */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-7 items-stretch">
+          {activePlans.map((plan) => {
+            const price = billing === 'annual' ? plan.annualPrice : plan.monthlyPrice;
+            return (
+              <div
+                key={plan.id}
+                className={`relative flex flex-col rounded-3xl p-7 sm:p-8 border transition-all duration-300 ${
+                  plan.popular
+                    ? 'bg-[#0B1117] text-white border-emerald-500/60 shadow-[0_24px_70px_rgba(16,185,129,0.18)] lg:-translate-y-2'
+                    : 'bg-white dark:bg-[#10141C] text-slate-900 dark:text-white border-slate-200 dark:border-white/10 hover:border-emerald-500/35 shadow-[0_6px_24px_rgba(0,0,0,0.04)]'
+                }`}
+              >
+                {plan.popular && (
+                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 inline-flex items-center gap-1.5 px-4 py-1 rounded-full bg-gradient-to-r from-[#34D399] to-[#10B981] text-slate-950 text-xs font-extrabold uppercase tracking-wider shadow-[0_0_25px_rgba(16,185,129,0.5)]">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    Most Popular
+                  </div>
+                )}
+
+                <div>
+                  <h3 className="text-xl font-extrabold tracking-tight">{plan.name}</h3>
+                  <p
+                    className={`mt-2 text-sm leading-relaxed ${
+                      plan.popular ? 'text-slate-300' : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    {plan.tagline}
+                  </p>
+                </div>
+
+                {/* Price */}
+                <div className="mt-6 pb-6 border-b border-slate-200/80 dark:border-white/10">
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="text-4xl sm:text-5xl font-extrabold tracking-tight">
+                      ${price}
+                    </span>
+                    <span
+                      className={`text-sm font-medium ${
+                        plan.popular ? 'text-slate-400' : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      / month
+                    </span>
+                  </div>
+                  <div className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-500">
+                    <Zap className="w-3.5 h-3.5" />
+                    <span>{plan.accounts}</span>
+                  </div>
+                </div>
+
+                {/* Feature List */}
+                <ul className="mt-6 space-y-3.5 flex-1">
+                  {plan.features.map((feat) => (
+                    <li key={feat} className="flex items-start gap-3 text-sm">
+                      <span
+                        className={`mt-0.5 w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
+                          plan.popular
+                            ? 'bg-emerald-500/20 text-emerald-400'
+                            : 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
+                        }`}
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                      </span>
+                      <span
+                        className={
+                          plan.popular ? 'text-slate-200' : 'text-slate-700 dark:text-slate-300'
+                        }
+                      >
+                        {feat}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+
+                {/* CTA */}
+                <button
+                  type="button"
+                  onClick={() => onSelectPlan(plan.name)}
+                  className={`cursor-pointer mt-8 w-full py-3.5 px-6 rounded-xl font-bold text-sm transition-all duration-200 ${
+                    plan.popular
+                      ? 'bg-gradient-to-r from-[#34D399] to-[#10B981] hover:from-[#6EE7B7] hover:to-[#10B981] text-slate-950 shadow-[0_0_30px_rgba(16,185,129,0.4)]'
+                      : 'bg-slate-900 dark:bg-white/10 hover:bg-emerald-600 dark:hover:bg-emerald-500 text-white hover:text-slate-950'
+                  }`}
+                >
+                  {plan.cta}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Bottom Trust Strip */}
+        <div className="mt-10 flex flex-wrap items-center justify-center gap-x-8 gap-y-3 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+          <span className="inline-flex items-center gap-2">
+            <Shield className="w-4 h-4 text-emerald-500" />
+            No credit card required to explore Cockpit
+          </span>
+          <span className="inline-flex items-center gap-2">
+            <Check className="w-4 h-4 text-emerald-500" />
+            Instant upgrade or downgrade anytime
+          </span>
+          <span className="inline-flex items-center gap-2">
+            <Zap className="w-4 h-4 text-emerald-500" />
+            Need 100+ Institutional Accounts? Contact us below
+          </span>
+        </div>
+
+        {/* Pricing Questions Accordion (TradersConnect-inspired single unified card) */}
+        <div className="mt-14 w-full max-w-[760px] mx-auto">
+          <h3 className="text-base sm:text-lg font-semibold text-center text-slate-900 dark:text-white mb-4">
+            Pricing questions
+          </h3>
+          <div className="rounded-2xl overflow-hidden bg-white/90 dark:bg-[#10141C] border border-slate-200/80 dark:border-white/10 shadow-[0_6px_24px_rgba(0,0,0,0.04)]">
+            {activeFaqs.map((item, idx) => {
+              const isOpen = openQuestion === idx;
+              return (
+                <div
+                  key={item.q}
+                  className="border-b border-slate-200/80 dark:border-white/8 last:border-b-0"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setOpenQuestion(isOpen ? null : idx)}
+                    aria-expanded={isOpen}
+                    className={`cursor-pointer w-full flex items-center justify-between gap-3 px-5 py-4 text-left text-sm font-semibold transition-colors ${
+                      isOpen
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-slate-900 dark:text-slate-100 hover:text-emerald-600 dark:hover:text-emerald-400'
+                    }`}
+                  >
+                    <span>{item.q}</span>
+                    <ChevronDown
+                      className={`w-4 h-4 shrink-0 transition-transform duration-300 ${
+                        isOpen
+                          ? 'rotate-180 text-emerald-600 dark:text-emerald-400'
+                          : 'text-slate-400'
+                      }`}
+                    />
+                  </button>
+                  {isOpen && (
+                    <div className="px-5 pb-4 text-[13px] sm:text-sm font-normal leading-relaxed text-slate-600 dark:text-slate-400">
+                      {item.a}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};

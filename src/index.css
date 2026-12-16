@@ -1,0 +1,187 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-sans: 'Mona Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-display: 'Mona Sans', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-brand: 'Syne', sans-serif;
+    --font-serif-accent: 'Instrument Serif', Georgia, serif;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+  }
+}
+
+.font-brand {
+  font-family: var(--font-brand);
+}
+
+.font-serif-accent {
+  font-family: var(--font-serif-accent);
+  font-style: italic;
+  font-weight: 400;
+}
+
+/* ============================================================
+   SPACE HERO ANIMATIONS (Inspired by HexaDelta.in)
+   ============================================================ */
+.hero-space-root {
+  background-color: #080d0f;
+  position: relative;
+  overflow: hidden;
+}
+
+.hero-starfield {
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 18%, rgba(255, 255, 255, 0.85), transparent),
+    radial-gradient(1px 1px at 26% 42%, rgba(255, 255, 255, 0.55), transparent),
+    radial-gradient(1.5px 1.5px at 41% 14%, rgba(167, 243, 208, 0.75), transparent),
+    radial-gradient(1px 1px at 58% 28%, rgba(255, 255, 255, 0.65), transparent),
+    radial-gradient(1.5px 1.5px at 73% 12%, rgba(255, 255, 255, 0.9), transparent),
+    radial-gradient(1px 1px at 84% 34%, rgba(52, 211, 153, 0.6), transparent),
+    radial-gradient(1.5px 1.5px at 92% 19%, rgba(255, 255, 255, 0.75), transparent),
+    radial-gradient(1px 1px at 18% 66%, rgba(255, 255, 255, 0.45), transparent),
+    radial-gradient(1.5px 1.5px at 67% 52%, rgba(255, 255, 255, 0.6), transparent),
+    radial-gradient(1px 1px at 88% 64%, rgba(255, 255, 255, 0.5), transparent);
+  background-size: 620px 620px;
+  animation: starDrift1 95s linear infinite;
+}
+
+.hero-starfield-2 {
+  background-image:
+    radial-gradient(1px 1px at 8% 32%, rgba(255, 255, 255, 0.6), transparent),
+    radial-gradient(1.5px 1.5px at 33% 24%, rgba(255, 255, 255, 0.75), transparent),
+    radial-gradient(1px 1px at 51% 46%, rgba(16, 185, 129, 0.55), transparent),
+    radial-gradient(1.2px 1.2px at 78% 22%, rgba(255, 255, 255, 0.8), transparent),
+    radial-gradient(1px 1px at 95% 48%, rgba(255, 255, 255, 0.5), transparent),
+    radial-gradient(1.5px 1.5px at 22% 78%, rgba(167, 243, 208, 0.5), transparent);
+  background-size: 460px 460px;
+  animation: starDrift2 130s linear infinite;
+}
+
+@keyframes starDrift1 {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-620px, -220px, 0); }
+}
+
+@keyframes starDrift2 {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(460px, -180px, 0); }
+}
+
+@keyframes earthDrift {
+  0% { transform: scale(1.04) translate3d(0, 0, 0); }
+  100% { transform: scale(1.09) translate3d(-1.5%, 1%, 0); }
+}
+
+.animate-earth-drift {
+  animation: earthDrift 34s ease-in-out infinite alternate;
+}
+
+@keyframes glowPulse {
+  0%, 100% { opacity: 0.48; transform: scale(1); }
+  50% { opacity: 0.82; transform: scale(1.08); }
+}
+
+.animate-glow-pulse {
+  animation: glowPulse 9s ease-in-out infinite;
+}
+
+@keyframes shoot {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(-32deg);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  24% {
+    transform: translate3d(-520px, 320px, 0) rotate(-32deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(-520px, 320px, 0) rotate(-32deg);
+    opacity: 0;
+  }
+}
+
+.shooting-star {
+  position: absolute;
+  width: 150px;
+  height: 1.5px;
+  background: linear-gradient(90deg, rgba(167, 243, 208, 0.95), rgba(16, 185, 129, 0.45), transparent);
+  filter: drop-shadow(0 0 6px rgba(16, 185, 129, 0.85));
+  animation: shoot 6.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px) rotate(-3deg); }
+  50% { transform: translateY(-14px) rotate(1deg); }
+}
+
+.animate-float-slow {
+  animation: floatSlow 7s ease-in-out infinite;
+}
+
+/* ============================================================
+   MARQUEE SINGLE ROW (HexaDelta card style + TradersConnect flow)
+   ============================================================ */
+@keyframes marqueeLeft {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee-single {
+  display: flex;
+  width: max-content;
+  animation: marqueeLeft 38s linear infinite;
+}
+
+.marquee-wrapper:hover .animate-marquee-single {
+  animation-play-state: paused;
+}
+
+/* Dot grid background like HexaDelta Testimonials (supports dark mode cleanly) */
+.dot-grid-surface {
+  background-color: #FAFAFA;
+  background-image: radial-gradient(rgba(15, 23, 42, 0.12) 1px, transparent 1px);
+  background-size: 26px 26px;
+}
+
+.dark .dot-grid-surface {
+  background-color: #0A0D12;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.13) 1px, transparent 1px);
+  background-size: 26px 26px;
+}
+
+/* ============================================================
+   3D PERSPECTIVE GRID (Have Questions? Let's Connect)
+   ============================================================ */
+.perspective-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 56px 56px;
+  transform: perspective(500px) rotateX(62deg) scale(1.38);
+  transform-origin: top center;
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 20%, #000 30%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 20%, #000 30%, transparent 100%);
+}
+
+/* Giant NEXA watermark fade in footer */
+.footer-watermark-mask {
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 18%, rgba(0, 0, 0, 0.4) 68%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 18%, rgba(0, 0, 0, 0.4) 68%, rgba(0, 0, 0, 0) 100%);
+}

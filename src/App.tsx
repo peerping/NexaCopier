@@ -1,0 +1,278 @@
+import React, { useEffect, useState } from 'react';
+import { Header, ActiveView } from './components/Header';
+import { HeroSection } from './components/HeroSection';
+import { PlatformsMarquee } from './components/PlatformsMarquee';
+import { HowToSection } from './components/HowToSection';
+import { LeadingCopierBanner } from './components/LeadingCopierBanner';
+import { PricingSection } from './components/PricingSection';
+import { HaveQuestionsSection } from './components/HaveQuestionsSection';
+import { Footer } from './components/Footer';
+import { CockpitView } from './components/CockpitView';
+import { BlogView } from './components/BlogView';
+import { AuthModal } from './components/AuthModal';
+import { LegalPageView, LegalSlug } from './components/LegalPageView';
+import { BLOG_POSTS, BlogPost } from './data/blogPosts';
+import {
+  AdminPanelView,
+  AdminPlan,
+  FaqItem,
+} from './components/AdminPanelView';
+
+const LEGAL_SLUGS: LegalSlug[] = [
+  'privacy-policy',
+  'terms-of-service',
+  'trademarks-disclaimer',
+  'risk-disclosure',
+  'refund-policy',
+];
+
+function getCleanPath(): string {
+  const path = window.location.pathname.replace(/\/+$/, '');
+  return path === '' ? '/' : path;
+}
+
+export function App() {
+  const [theme, setTheme] = useState<'dark' | 'light'>('light');
+  const [currentPath, setCurrentPath] = useState<string>(() => getCleanPath());
+  const [authMode, setAuthMode] = useState<'register' | 'login' | null>(null);
+  const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+
+  // Live CMS content hydrated from Backend API (/api/public/content)
+  const [livePricing, setLivePricing] = useState<AdminPlan[] | undefined>(undefined);
+  const [liveBlogPosts, setLiveBlogPosts] = useState<BlogPost[]>(BLOG_POSTS);
+  const [livePricingFaqs, setLivePricingFaqs] = useState<FaqItem[] | undefined>(undefined);
+  const [liveGeneralFaqs, setLiveGeneralFaqs] = useState<FaqItem[] | undefined>(undefined);
+
+  const fetchPublicContent = async () => {
+    try {
+      const res = await fetch('/api/public/content');
+      if (!res.ok) return;
+      const json = await res.json();
+      if (Array.isArray(json.pricing)) setLivePricing(json.pricing);
+      if (Array.isArray(json.blog)) setLiveBlogPosts(json.blog);
+      if (Array.isArray(json.pricingFaqs)) setLivePricingFaqs(json.pricingFaqs);
+      if (Array.isArray(json.generalFaqs)) setLiveGeneralFaqs(json.generalFaqs);
+    } catch {
+      // Fallback gracefully to bundled defaults if backend server is offline
+    }
+  };
+
+  useEffect(() => {
+    fetchPublicContent();
+  }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setCurrentPath(getCleanPath());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const navigatePath = (target: string) => {
+    const [rawPath, hashPart] = target.split('#');
+    const normalizedPath = rawPath === '' || rawPath === '/' ? '/' : rawPath.replace(/\/+$/, '');
+    const fullUrl = hashPart ? `${normalizedPath}#${hashPart}` : normalizedPath;
+
+    if (window.location.pathname + window.location.hash !== fullUrl) {
+      window.history.pushState({}, '', fullUrl);
+    }
+    setCurrentPath(normalizedPath);
+
+    if (normalizedPath === '/' && hashPart) {
+      setTimeout(() => {
+        const el = document.getElementById(hashPart);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth' });
+        }
+      }, 60);
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleNavigateView = (view: ActiveView, hash?: string) => {
+    if (view === 'cockpit') {
+      navigatePath('/cockpit');
+    } else if (view === 'blog') {
+      navigatePath('/blog');
+    } else {
+      navigatePath(hash ? `/${hash}` : '/');
+    }
+  };
+
+  const handleToggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
+
+  const handleOpenAuth = (mode: 'register' | 'login', planName?: string) => {
+    setSelectedPlan(planName ?? null);
+    setAuthMode(mode);
+  };
+
+  const handleAuthSuccess = (email: string) => {
+    setUserEmail(email);
+    setAuthMode(null);
+    setSelectedPlan(null);
+    navigatePath('/cockpit');
+  };
+
+  // Resolve current route
+  const slugCandidate = currentPath.replace(/^\//, '') as LegalSlug;
+  const activeLegalSlug: LegalSlug | null = LEGAL_SLUGS.includes(slugCandidate)
+    ? slugCandidate
+    : null;
+  const isAdmin = currentPath === '/admin';
+  const isCockpit = currentPath === '/cockpit';
+  const isBlogIndex = currentPath === '/blog';
+  const blogSlugMatch = currentPath.startsWith('/blog/')
+    ? currentPath.replace(/^\/blog\//, '')
+    : null;
+  const isBlog = isBlogIndex || Boolean(blogSlugMatch);
+  const isHome = !isAdmin && !isCockpit && !isBlog && !activeLegalSlug;
+
+  // Dynamic SEO <title> and <meta name="description"> per URL route
+  useEffect(() => {
+    let title = 'NexaCopier.com — Complete Cloud Trade Copier SaaS';
+    let desc =
+      'One Trade. Every Account. Connected Instantly. Cloud Trade Copier for MT4, MT5, cTrader, DXtrade, Tradovate, NinjaTrader, Fortex, TradingView & more.';
+
+    if (isAdmin) {
+      title = 'Backend Admin Panel — NexaCopier.com';
+      desc = 'Manage NexaCopier users, subscriptions, cloud nodes, pricing, blog CMS, and inquiries.';
+    } else if (isCockpit) {
+      title = 'Cloud Cockpit — NexaCopier.com';
+      desc = 'Connect Master and Slave trading accounts across 10+ platforms in the NexaCopier Cloud Cockpit.';
+    } else if (blogSlugMatch) {
+      const post = liveBlogPosts.find((p) => p.slug === blogSlugMatch);
+      if (post) {
+        title = `${post.title} | NexaCopier Blog`;
+        desc = post.metaDescription;
+      }
+    } else if (isBlogIndex) {
+      title = 'Blog & Cloud Trade Copying Guides — NexaCopier.com';
+      desc = 'Playbooks, TradingView webhook tutorials, and prop firm risk management guides from NexaCopier.';
+    } else if (activeLegalSlug) {
+      const label = activeLegalSlug
+        .split('-')
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ');
+      title = `${label} — NexaCopier.com`;
+    }
+
+    document.title = title;
+    const metaDesc = document.querySelector('meta[name="description"]');
+    if (metaDesc) {
+      metaDesc.setAttribute('content', desc);
+    }
+  }, [isAdmin, isCockpit, isBlogIndex, blogSlugMatch, activeLegalSlug, liveBlogPosts]);
+
+  const headerActiveView: ActiveView = isCockpit
+    ? 'cockpit'
+    : isBlog
+    ? 'blog'
+    : activeLegalSlug
+    ? 'legal'
+    : 'home';
+
+  return (
+    <div className="min-h-screen bg-white dark:bg-[#080d0f] text-slate-900 dark:text-white transition-colors">
+      {!isCockpit && !isAdmin && (
+        <Header
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
+          activeView={headerActiveView}
+          onNavigate={handleNavigateView}
+          onOpenAuth={(mode) => handleOpenAuth(mode)}
+          userEmail={userEmail}
+          onLogout={() => setUserEmail(null)}
+        />
+      )}
+
+      {isHome && (
+        <main>
+          <HeroSection
+            onStartTrial={() => handleOpenAuth('register', '7-Day Free Trial')}
+            onLaunchCockpit={() => navigatePath('/cockpit')}
+          />
+
+          <PlatformsMarquee
+            onOpenDisclaimer={() => navigatePath('/trademarks-disclaimer')}
+            onSelectPlatform={() => navigatePath('/cockpit')}
+          />
+
+          <HowToSection onLaunchCockpit={() => navigatePath('/cockpit')} />
+
+          <LeadingCopierBanner />
+
+          <PricingSection
+            plans={livePricing}
+            faqs={livePricingFaqs}
+            onSelectPlan={(planName) => handleOpenAuth('register', planName)}
+          />
+
+          <HaveQuestionsSection faqs={liveGeneralFaqs} />
+        </main>
+      )}
+
+      {isCockpit && (
+        <CockpitView
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
+          onBackHome={(hash) => navigatePath(hash ? `/${hash}` : '/')}
+          userEmail={userEmail}
+          onOpenAuth={(mode) => handleOpenAuth(mode)}
+          onLogout={() => setUserEmail(null)}
+        />
+      )}
+
+      {isAdmin && (
+        <AdminPanelView
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
+          onNavigatePath={navigatePath}
+          onContentChanged={fetchPublicContent}
+        />
+      )}
+
+      {isBlog && (
+        <BlogView
+          posts={liveBlogPosts}
+          articleSlug={blogSlugMatch}
+          onNavigatePath={navigatePath}
+        />
+      )}
+
+      {activeLegalSlug && (
+        <LegalPageView slug={activeLegalSlug} onNavigatePath={navigatePath} />
+      )}
+
+      {!isCockpit && !isAdmin && (
+        <Footer
+          onNavigatePath={navigatePath}
+          onOpenAuth={(mode) => handleOpenAuth(mode)}
+        />
+      )}
+
+      <AuthModal
+        mode={authMode}
+        selectedPlan={selectedPlan}
+        onClose={() => setAuthMode(null)}
+        onSwitchMode={(mode) => setAuthMode(mode)}
+        onSuccess={handleAuthSuccess}
+      />
+    </div>
+  );
+}
+
+export default App;
