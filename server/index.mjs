@@ -1,13 +1,19 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
+import { exec } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { SEED_DATA } from './seedData.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '..');
 const DB_PATH = path.join(__dirname, 'data.json');
 const PORT = process.env.PORT || 4000;
+const GITHUB_WEBHOOK_SECRET = process.env.GITHUB_WEBHOOK_SECRET || '';
+let deployInProgress = false;
+let lastDeployLog = { status: 'idle', time: null, message: 'No deployments triggered yet.' };
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@nexacopier.com';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'NexaAdmin2026!';
@@ -39,7 +45,7 @@ function sendJson(res, status, payload) {
   res.end(JSON.stringify(payload));
 }
 
-function readBody(req) {
+function readRawBody(req) {
   return new Promise((resolve, reject) => {
     let raw = '';
     req.on('data', (chunk) => {
@@ -48,16 +54,66 @@ function readBody(req) {
         reject(new Error('Payload too large'));
       }
     });
-    req.on('end', () => {
-      if (!raw) return resolve({});
-      try {
-        resolve(JSON.parse(raw));
-      } catch {
-        resolve({});
-      }
-    });
+    req.on('end', () => resolve(raw));
     req.on('error', reject);
   });
+}
+
+async function readBody(req) {
+  const raw = await readRawBody(req);
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return {};
+  }
+}
+
+function verifyGitHubSignature(rawBody, signatureHeader) {
+  if (!GITHUB_WEBHOOK_SECRET || !signatureHeader) return false;
+  const expected =
+    'sha256=' +
+    crypto.createHmac('sha256', GITHUB_WEBHOOK_SECRET).update(rawBody, 'utf8').digest('hex');
+  const sigBuf = Buffer.from(signatureHeader);
+  const expBuf = Buffer.from(expected);
+  if (sigBuf.length !== expBuf.length) return false;
+  return crypto.timingSafeEqual(sigBuf, expBuf);
+}
+
+function triggerGitHubDeploy() {
+  if (deployInProgress) {
+    return { started: false, message: 'A deployment is already running.' };
+  }
+  deployInProgress = true;
+  lastDeployLog = {
+    status: 'running',
+    time: new Date().toISOString(),
+    message: 'Pulling latest code from GitHub main and rebuilding...',
+  };
+
+  const cmd =
+    'git fetch origin main && git reset --hard origin/main && npm install --no-audit --no-fund && npm run build && (systemctl restart nexacopier-api || true)';
+
+  exec(cmd, { cwd: ROOT_DIR, maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
+    deployInProgress = false;
+    if (err) {
+      lastDeployLog = {
+        status: 'error',
+        time: new Date().toISOString(),
+        message: (stderr || err.message || 'Deploy failed').slice(-500),
+      };
+      console.error('[NexaCopier Deploy] Error:', lastDeployLog.message);
+    } else {
+      lastDeployLog = {
+        status: 'success',
+        time: new Date().toISOString(),
+        message: (stdout || 'Deployed cleanly from GitHub main.').slice(-500),
+      };
+      console.log('[NexaCopier Deploy] Success:', lastDeployLog.time);
+    }
+  });
+
+  return { started: true, message: 'Deployment started from GitHub main.' };
 }
 
 function isAuthorized(req) {
@@ -88,7 +144,41 @@ const server = http.createServer(async (req, res) => {
 
     // Health check
     if (pathname === '/api/health' && method === 'GET') {
-      return sendJson(res, 200, { ok: true, service: 'NexaCopier Backend API', port: PORT });
+      return sendJson(res, 200, {
+        ok: true,
+        service: 'NexaCopier Backend API',
+        port: PORT,
+        deploy: lastDeployLog,
+      });
+    }
+
+    // GitHub Push Webhook Auto-Deploy (HMAC-SHA256 verified)
+    if (pathname === '/api/deploy' && method === 'POST') {
+      const rawBody = await readRawBody(req);
+      const signature = String(req.headers['x-hub-signature-256'] || '');
+      const event = String(req.headers['x-github-event'] || '');
+
+      if (!verifyGitHubSignature(rawBody, signature)) {
+        return sendJson(res, 401, { ok: false, error: 'Invalid webhook signature' });
+      }
+
+      if (event === 'ping') {
+        return sendJson(res, 200, { ok: true, event: 'ping', message: 'GitHub webhook connected!' });
+      }
+
+      let payload = {};
+      try {
+        payload = JSON.parse(rawBody || '{}');
+      } catch {
+        payload = {};
+      }
+
+      if (event === 'push' && payload.ref && payload.ref !== 'refs/heads/main') {
+        return sendJson(res, 200, { ok: true, skipped: true, ref: payload.ref });
+      }
+
+      const result = triggerGitHubDeploy();
+      return sendJson(res, 202, { ok: true, ...result });
     }
 
     // Admin Login
@@ -300,6 +390,12 @@ const server = http.createServer(async (req, res) => {
         if (Array.isArray(body.generalFaqs)) db.generalFaqs = body.generalFaqs;
         saveDb(db);
         return sendJson(res, 200, { ok: true });
+      }
+
+      // MANUAL DEPLOY FROM ADMIN PANEL
+      if (pathname === '/api/admin/deploy' && method === 'POST') {
+        const result = triggerGitHubDeploy();
+        return sendJson(res, 202, { ok: true, ...result, deploy: lastDeployLog });
       }
 
       // SETTINGS UPDATE

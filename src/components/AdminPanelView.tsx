@@ -1848,13 +1848,30 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   />
                 </div>
               </div>
-              <button
-                type="submit"
-                className="cursor-pointer inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-[#0D9488] via-[#10B981] to-[#059669] text-white font-bold text-sm"
-              >
-                <Save className="w-4 h-4" />
-                <span>Save Settings</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="submit"
+                  className="cursor-pointer inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-[#0D9488] via-[#10B981] to-[#059669] text-white font-bold text-sm"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>Save Settings</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const res = await apiFetch('/api/admin/deploy', { method: 'POST' });
+                      notify(res.message || 'GitHub sync & rebuild triggered!');
+                    } catch {
+                      notify('Failed to trigger GitHub deploy');
+                    }
+                  }}
+                  className="cursor-pointer inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold text-sm hover:bg-emerald-500/20 transition"
+                >
+                  <Server className="w-4 h-4" />
+                  <span>Deploy Latest from GitHub</span>
+                </button>
+              </div>
             </form>
           )}
         </main>
