@@ -478,6 +478,7 @@ const server = http.createServer(async (req, res) => {
         latencyMs: cloudConn.latencyMs,
         connectionMode: cloudConn.mode,
         metaApiAccountId: cloudConn.metaApiAccountId,
+        metaApiRegion: cloudConn.metaApiRegion,
         createdAt: new Date().toISOString(),
       };
 
@@ -507,13 +508,19 @@ const server = http.createServer(async (req, res) => {
       const live = await syncMtAccountLive({
         metaApiToken,
         metaApiAccountId: acc.metaApiAccountId,
+        metaApiRegion: acc.metaApiRegion,
       });
 
+      if (live?.region) {
+        acc.metaApiRegion = live.region;
+      }
       if (live?.info) {
         acc.balance = Number(live.info.balance ?? acc.balance);
         acc.equity = Number(live.info.equity ?? acc.equity);
         acc.freeMargin = Number(live.info.freeMargin ?? acc.freeMargin);
+        acc.currency = live.info.currency || acc.currency || 'USD';
         acc.openTrades = live.positions.length;
+        acc.status = 'Connected';
         saveDb(db);
       }
 
@@ -522,6 +529,8 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         account: safeAcc,
         liveSynced: Boolean(live?.info),
+        connectionStatus: live?.connectionStatus || null,
+        state: live?.state || null,
         positions: live?.positions || [],
       });
     }

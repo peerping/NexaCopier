@@ -301,24 +301,78 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
     setTimeout(() => setToastMsg(null), 3600);
   };
 
-  // Load persisted cloud accounts & copy settings when signed in
+  // Load persisted cloud accounts & copy settings when signed in, then auto-sync live MT5 balances
   useEffect(() => {
     if (!authToken) {
       setAccounts(INITIAL_ACCOUNTS);
       return;
     }
+    let cancelled = false;
+
+    const syncLiveAccounts = async (list: CockpitAccount[]) => {
+      for (const acc of list) {
+        if (cancelled) return;
+        try {
+          const res = await fetch(`/api/cockpit/accounts/${acc.id}/sync`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${authToken}` },
+          });
+          const json = await res.json();
+          if (!cancelled && json?.ok && json.account) {
+            setAccounts((prev) =>
+              prev.map((a) => (a.id === acc.id ? json.account : a))
+            );
+            if (Array.isArray(json.positions) && json.positions.length > 0) {
+              setPositions((prev) => {
+                const others = prev.filter((p) => p.accountId !== acc.id);
+                const mapped: PositionRow[] = json.positions.map(
+                  (p: Record<string, unknown>, i: number) => ({
+                    id: String(p.id || `${acc.id}-pos-${i}`),
+                    accountId: acc.id,
+                    accountName: acc.nickname,
+                    platform: acc.platform,
+                    role: acc.role,
+                    symbol: String(p.symbol || 'UNKNOWN'),
+                    side: String(p.type || '').includes('SELL') ? 'SELL' : 'BUY',
+                    lots: Number(p.volume || 0),
+                    openPrice: Number(p.openPrice || 0),
+                    currentPrice: Number(p.currentPrice || p.openPrice || 0),
+                    sl: Number(p.stopLoss || 0),
+                    tp: Number(p.takeProfit || 0),
+                    pnlUsd: Number(p.profit || 0),
+                    openedAt: String(p.time || '').slice(11, 19) || 'Live',
+                  })
+                );
+                return [...mapped, ...others];
+              });
+            }
+          }
+        } catch {
+          // Ignore individual sync retry errors
+        }
+      }
+    };
+
     fetch('/api/cockpit', {
       headers: { Authorization: `Bearer ${authToken}` },
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
-        if (json?.ok) {
-          setAccounts(Array.isArray(json.accounts) ? json.accounts : []);
+        if (!cancelled && json?.ok) {
+          const loaded: CockpitAccount[] = Array.isArray(json.accounts) ? json.accounts : [];
+          setAccounts(loaded);
           if (json.copySettings) setCopySettings(json.copySettings);
           setMt5BridgeLive(Boolean(json.mt5BridgeConfigured));
+          if (loaded.length > 0) {
+            syncLiveAccounts(loaded);
+          }
         }
       })
       .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
   }, [authToken]);
 
   // Derived data
@@ -405,6 +459,11 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
     showToast(
       note || `${acc.role} "${acc.nickname}" (${acc.platform}) connected in ${acc.latencyMs}ms`
     );
+    // If real MT5 account is still warming up (equity === 0), auto-sync after 8s and 18s
+    if (authToken && acc.equity === 0) {
+      setTimeout(() => handleSyncAccount(acc.id), 8000);
+      setTimeout(() => handleSyncAccount(acc.id), 18000);
+    }
   };
 
   const handleToggleAccount = async (id: string) => {
@@ -447,10 +506,34 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
       const json = await res.json();
       if (json?.ok && json.account) {
         setAccounts((prev) => prev.map((a) => (a.id === id ? json.account : a)));
+        if (Array.isArray(json.positions)) {
+          setPositions((prev) => {
+            const others = prev.filter((p) => p.accountId !== id);
+            const mapped: PositionRow[] = json.positions.map(
+              (p: Record<string, unknown>, i: number) => ({
+                id: String(p.id || `${id}-pos-${i}`),
+                accountId: id,
+                accountName: json.account.nickname,
+                platform: json.account.platform,
+                role: json.account.role,
+                symbol: String(p.symbol || 'UNKNOWN'),
+                side: String(p.type || '').includes('SELL') ? 'SELL' : 'BUY',
+                lots: Number(p.volume || 0),
+                openPrice: Number(p.openPrice || 0),
+                currentPrice: Number(p.currentPrice || p.openPrice || 0),
+                sl: Number(p.stopLoss || 0),
+                tp: Number(p.takeProfit || 0),
+                pnlUsd: Number(p.profit || 0),
+                openedAt: String(p.time || '').slice(11, 19) || 'Live',
+              })
+            );
+            return [...mapped, ...others];
+          });
+        }
         showToast(
           json.liveSynced
-            ? `Live MT5 balance synced ($${formatMoney(json.account.equity)})`
-            : 'Account heartbeat verified (Cloud node active)'
+            ? `Live MT5 synced! Balance: $${formatMoney(json.account.balance)} • Equity: $${formatMoney(json.account.equity)}`
+            : `MT5 Cloud Status: ${json.connectionStatus || json.state || 'Connecting'} — click Refresh again in 10s`
         );
       }
     } catch {
@@ -1725,6 +1808,14 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                                     />
                                     {s.status}
                                   </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSyncAccount(s.id)}
+                                    className="cursor-pointer p-1 text-slate-400 hover:text-emerald-500 transition"
+                                    title="Sync live MT5/MT4 balance"
+                                  >
+                                    <RefreshCw className="w-3.5 h-3.5" />
+                                  </button>
                                   <button
                                     type="button"
                                     onClick={() => handleDeleteAccount(s.id)}

@@ -1,16 +1,17 @@
 import crypto from 'node:crypto';
 
 const PROVISIONING_BASE = 'https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.ai';
-const CLIENT_BASE = 'https://mt-client-api-v1.agiliumtrade.agiliumtrade.ai';
+
+function getClientBase(region) {
+  const r = (region || 'new-york').trim();
+  return `https://mt-client-api-v1.${r}.agiliumtrade.ai`;
+}
 
 const ENC_SECRET = crypto
   .createHash('sha256')
   .update(process.env.NEXA_ENC_KEY || 'nexacopier-cloud-aes256-key-2026')
   .digest();
 
-/**
- * Encrypts sensitive broker passwords at rest using AES-256-GCM.
- */
 export function encryptSecret(plaintext) {
   if (!plaintext) return '';
   const iv = crypto.randomBytes(12);
@@ -32,10 +33,20 @@ export function decryptSecret(encoded) {
   return decrypted.toString('utf8');
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchAccountProvisionState(token, metaApiAccountId) {
+  const res = await fetch(`${PROVISIONING_BASE}/users/current/accounts/${metaApiAccountId}`, {
+    headers: { 'auth-token': token },
+  });
+  if (!res.ok) return null;
+  return res.json().catch(() => null);
+}
+
 /**
  * Provision & deploy an actual MT4 / MT5 account via MetaApi Cloud Bridge.
- * Returns live account metadata when a MetaApi token is configured, or falls back
- * gracefully to Sandbox mode with a clear indicator when no token is set yet.
  */
 export async function connectMtAccountCloud({
   metaApiToken,
@@ -47,14 +58,19 @@ export async function connectMtAccountCloud({
   role,
 }) {
   const token = (metaApiToken || process.env.METAAPI_TOKEN || '').trim();
-  const normalizedPlatform =
-    platform.toLowerCase().includes('4') ? 'mt4' : 'mt5';
+  const normalizedPlatform = platform.toLowerCase().includes('4') ? 'mt4' : 'mt5';
 
-  if (!token || (!platform.toLowerCase().includes('metatrader') && !platform.toLowerCase().includes('mt4') && !platform.toLowerCase().includes('mt5'))) {
+  if (
+    !token ||
+    (!platform.toLowerCase().includes('metatrader') &&
+      !platform.toLowerCase().includes('mt4') &&
+      !platform.toLowerCase().includes('mt5'))
+  ) {
     return {
       mode: 'cloud-sandbox',
       connected: true,
       metaApiAccountId: null,
+      metaApiRegion: null,
       balance: role === 'Master' ? 100000 : 50000,
       equity: role === 'Master' ? 100000 : 50000,
       freeMargin: role === 'Master' ? 96000 : 48000,
@@ -105,63 +121,96 @@ export async function connectMtAccountCloud({
     headers: { 'auth-token': token },
   }).catch(() => {});
 
-  // Attempt quick live account info read (terminal may take a few seconds to finish initial sync)
+  // Poll briefly (up to 6s) for region & initial account info
+  let region = createJson.region || null;
   let info = null;
-  try {
-    const infoRes = await fetch(
-      `${CLIENT_BASE}/users/current/accounts/${metaApiAccountId}/account-information`,
-      { headers: { 'auth-token': token } }
-    );
-    if (infoRes.ok) {
-      info = await infoRes.json();
+  let connectionStatus = 'DEPLOYING';
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await sleep(2000);
+    const prov = await fetchAccountProvisionState(token, metaApiAccountId);
+    if (prov?.region) region = prov.region;
+    if (prov?.connectionStatus) connectionStatus = prov.connectionStatus;
+
+    if (region) {
+      try {
+        const clientBase = getClientBase(region);
+        const infoRes = await fetch(
+          `${clientBase}/users/current/accounts/${metaApiAccountId}/account-information`,
+          { headers: { 'auth-token': token } }
+        );
+        if (infoRes.ok) {
+          info = await infoRes.json();
+          if (info && typeof info.equity === 'number') break;
+        }
+      } catch {
+        // Still warming up; Cockpit auto-sync will pull once broker finishes handshake
+      }
     }
-  } catch {
-    // Initial sync may still be warming up; user can click Sync in Cockpit
   }
 
   return {
     mode: 'live-mt5-cloud',
     connected: true,
     metaApiAccountId,
+    metaApiRegion: region,
+    connectionStatus,
     balance: Number(info?.balance ?? 0),
     equity: Number(info?.equity ?? 0),
     freeMargin: Number(info?.freeMargin ?? 0),
     currency: info?.currency || 'USD',
     latencyMs: 11,
-    note: 'Live MT5/MT4 Cloud Terminal Connected via MetaApi Bridge',
+    note: info
+      ? `Live MT5 Connected (${info.broker || brokerServer}) — Equity: ${info.equity}`
+      : 'MT5 Cloud terminal deploying — real balance & equity will sync automatically in 10–20 seconds.',
   };
 }
 
 /**
- * Pull live balance, equity, freeMargin & open positions for a MetaApi-connected MT4/MT5 account.
+ * Pull live balance, equity, freeMargin & open positions using the account's exact MetaApi regional endpoint.
  */
-export async function syncMtAccountLive({ metaApiToken, metaApiAccountId }) {
+export async function syncMtAccountLive({ metaApiToken, metaApiAccountId, metaApiRegion }) {
   const token = (metaApiToken || process.env.METAAPI_TOKEN || '').trim();
   if (!token || !metaApiAccountId) {
     return null;
   }
 
+  // Always resolve the exact MetaApi region & connection state from Provisioning API
+  const prov = await fetchAccountProvisionState(token, metaApiAccountId);
+  const region = prov?.region || metaApiRegion || 'new-york';
+  const connectionStatus = prov?.connectionStatus || 'UNKNOWN';
+  const state = prov?.state || 'UNKNOWN';
+
+  // Ensure deployed if still undeployed
+  if (state === 'UNDEPLOYED') {
+    await fetch(`${PROVISIONING_BASE}/users/current/accounts/${metaApiAccountId}/deploy`, {
+      method: 'POST',
+      headers: { 'auth-token': token },
+    }).catch(() => {});
+  }
+
+  const clientBase = getClientBase(region);
   const [infoRes, posRes] = await Promise.all([
-    fetch(`${CLIENT_BASE}/users/current/accounts/${metaApiAccountId}/account-information`, {
+    fetch(`${clientBase}/users/current/accounts/${metaApiAccountId}/account-information`, {
       headers: { 'auth-token': token },
-    }),
-    fetch(`${CLIENT_BASE}/users/current/accounts/${metaApiAccountId}/positions`, {
+    }).catch(() => null),
+    fetch(`${clientBase}/users/current/accounts/${metaApiAccountId}/positions`, {
       headers: { 'auth-token': token },
-    }),
+    }).catch(() => null),
   ]);
 
-  const info = infoRes.ok ? await infoRes.json().catch(() => null) : null;
-  const positions = posRes.ok ? await posRes.json().catch(() => []) : [];
+  const info = infoRes && infoRes.ok ? await infoRes.json().catch(() => null) : null;
+  const positions = posRes && posRes.ok ? await posRes.json().catch(() => []) : [];
 
   return {
+    region,
+    state,
+    connectionStatus,
     info,
     positions: Array.isArray(positions) ? positions : [],
   };
 }
 
-/**
- * Undeploy & remove a MetaApi-connected account when deleted from Cockpit.
- */
 export async function removeMtAccountCloud({ metaApiToken, metaApiAccountId }) {
   const token = (metaApiToken || process.env.METAAPI_TOKEN || '').trim();
   if (!token || !metaApiAccountId) return;
