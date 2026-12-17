@@ -453,17 +453,34 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
     });
   }, [slaves, slavesSearch, slavesStatusFilter]);
 
+  // Auto-poll /api/cockpit every 4 seconds whenever any account is in 'Connecting' state
+  useEffect(() => {
+    if (!authToken) return;
+    const hasConnecting = accounts.some((a) => a.status === 'Connecting');
+    if (!hasConnecting) return;
+
+    const interval = setInterval(() => {
+      fetch('/api/cockpit', {
+        headers: { Authorization: `Bearer ${authToken}` },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((json) => {
+          if (json?.ok && Array.isArray(json.accounts)) {
+            setAccounts(json.accounts);
+          }
+        })
+        .catch(() => {});
+    }, 4000);
+
+    return () => clearInterval(interval);
+  }, [authToken, accounts]);
+
   // Actions
   const handleAccountAdded = (acc: CockpitAccount, note?: string) => {
     setAccounts((prev) => [acc, ...prev]);
     showToast(
       note || `${acc.role} "${acc.nickname}" (${acc.platform}) connected in ${acc.latencyMs}ms`
     );
-    // If real MT5 account is still warming up (equity === 0), auto-sync after 8s and 18s
-    if (authToken && acc.equity === 0) {
-      setTimeout(() => handleSyncAccount(acc.id), 8000);
-      setTimeout(() => handleSyncAccount(acc.id), 18000);
-    }
   };
 
   const handleToggleAccount = async (id: string) => {
@@ -1485,6 +1502,11 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                                 <div className="text-[11px] font-mono text-slate-500">
                                   {m.loginId} • {m.brokerServer}
                                 </div>
+                                {m.lastSyncNote && m.status !== 'Connected' && (
+                                  <div className="text-[10px] text-amber-500 mt-0.5 max-w-[260px] truncate" title={m.lastSyncNote}>
+                                    {m.lastSyncNote}
+                                  </div>
+                                )}
                               </td>
                               <td className="py-3.5 px-3 font-semibold whitespace-nowrap">{m.platform}</td>
                               <td className="py-3.5 px-3 font-mono">

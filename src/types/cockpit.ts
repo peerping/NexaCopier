@@ -1,5 +1,5 @@
 export type AccountRole = 'Master' | 'Slave';
-export type AccountStatus = 'Connected' | 'Inactive' | 'Disconnected';
+export type AccountStatus = 'Connected' | 'Connecting' | 'Inactive' | 'Disconnected';
 
 export interface CockpitAccount {
   id: string;
@@ -21,6 +21,7 @@ export interface CockpitAccount {
   enabled: boolean;
   status: AccountStatus;
   latencyMs: number;
+  lastSyncNote?: string;
 }
 
 export interface CopiedOrder {

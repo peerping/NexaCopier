@@ -8,6 +8,7 @@ import { SEED_DATA } from './seedData.mjs';
 import {
   encryptSecret,
   connectMtAccountCloud,
+  finishProvisioningInBackground,
   syncMtAccountLive,
   removeMtAccountCloud,
   searchBrokerServers,
@@ -483,17 +484,37 @@ const server = http.createServer(async (req, res) => {
         masterId: role === 'Master' ? undefined : body.masterId || undefined,
         plan: user.status === 'Trial' ? '7-Day Free Trial' : user.plan,
         enabled: true,
-        status: 'Connected',
+        status: cloudConn.pending ? 'Connecting' : 'Connected',
         latencyMs: cloudConn.latencyMs,
         connectionMode: cloudConn.mode,
         metaApiAccountId: cloudConn.metaApiAccountId,
         metaApiRegion: cloudConn.metaApiRegion,
+        lastSyncNote: cloudConn.note,
         createdAt: new Date().toISOString(),
       };
 
       db.accounts.unshift(newAcc);
       user.accountsUsed = userAccounts.length + 1;
       saveDb(db);
+
+      // Kick off background MetaApi provisioning & live balance sync without blocking HTTP response
+      if (cloudConn.mode === 'live-mt5-cloud') {
+        const createdId = newAcc.id;
+        finishProvisioningInBackground({
+          metaApiToken,
+          txId: cloudConn.metaApiTxId,
+          payloadObj: cloudConn.payloadObj,
+          initialAccountId: cloudConn.metaApiAccountId,
+          onUpdate: (patch) => {
+            const freshDb = loadDb();
+            const target = freshDb.accounts.find((a) => a.id === createdId);
+            if (target) {
+              Object.assign(target, patch);
+              saveDb(freshDb);
+            }
+          },
+        });
+      }
 
       const { encryptedPassword, ...safeAcc } = newAcc;
       return sendJson(res, 201, {

@@ -46,7 +46,11 @@ async function fetchAccountProvisionState(token, metaApiAccountId) {
 }
 
 /**
- * Provision & deploy an actual MT4 / MT5 account via MetaApi Cloud Bridge.
+ * Non-blocking MetaApi Cloud Provisioning starter.
+ * Performs 1 immediate request to MetaApi:
+ * - 4xx -> throws exact MetaApi error immediately (no 504 timeout!)
+ * - 201 -> returns final UUID immediately
+ * - 202 -> returns pending txId so backend finishes provisioning asynchronously in background
  */
 export async function connectMtAccountCloud({
   metaApiToken,
@@ -69,8 +73,10 @@ export async function connectMtAccountCloud({
     return {
       mode: 'cloud-sandbox',
       connected: true,
+      pending: false,
       metaApiAccountId: null,
       metaApiRegion: null,
+      metaApiTxId: null,
       balance: role === 'Master' ? 100000 : 50000,
       equity: role === 'Master' ? 100000 : 50000,
       freeMargin: role === 'Master' ? 96000 : 48000,
@@ -82,9 +88,8 @@ export async function connectMtAccountCloud({
     };
   }
 
-  // Real MetaApi Cloud Provisioning (handles HTTP 202 async verification retries with same transaction-id)
   const txId = crypto.randomBytes(16).toString('hex');
-  const payload = JSON.stringify({
+  const payloadObj = {
     name: nickname || `Nexa ${role} ${loginId}`,
     type: 'cloud-g2',
     login: String(loginId).trim(),
@@ -94,101 +99,180 @@ export async function connectMtAccountCloud({
     magic: 202600,
     application: 'NexaCopier',
     reliability: 'regular',
+  };
+
+  const createRes = await fetch(`${PROVISIONING_BASE}/users/current/accounts`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'auth-token': token,
+      'transaction-id': txId,
+    },
+    body: JSON.stringify(payloadObj),
   });
 
-  let createRes = null;
-  let createJson = {};
+  const createJson = await createRes.json().catch(() => ({}));
 
-  for (let attempt = 0; attempt < 15; attempt++) {
-    createRes = await fetch(`${PROVISIONING_BASE}/users/current/accounts`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'auth-token': token,
-        'transaction-id': txId,
-      },
-      body: payload,
-    });
-
-    createJson = await createRes.json().catch(() => ({}));
-
-    if (createRes.status === 202) {
-      // MetaApi is still verifying credentials with the broker server; retry with same transaction-id
-      const retryAfterSec = Number(createRes.headers.get('retry-after')) || 3;
-      await sleep(Math.min(Math.max(retryAfterSec, 2), 6) * 1000);
-      continue;
-    }
-
-    break;
-  }
-
-  if (!createRes || createRes.status === 202) {
-    throw new Error(
-      'MetaApi is still connecting to your broker server. Please try clicking Connect again in 10 seconds.'
-    );
+  if (createRes.status === 202) {
+    return {
+      mode: 'live-mt5-cloud',
+      connected: false,
+      pending: true,
+      metaApiAccountId: null,
+      metaApiRegion: null,
+      metaApiTxId: txId,
+      payloadObj,
+      balance: 0,
+      equity: 0,
+      freeMargin: 0,
+      currency: 'USD',
+      latencyMs: 11,
+      note: `Connecting to ${brokerServer}... MetaApi is verifying credentials & booting cloud terminal.`,
+    };
   }
 
   if (!createRes.ok || typeof createJson.id !== 'string') {
     throw new Error(
       createJson.message ||
         createJson.error ||
-        `MT5 Broker Login failed (HTTP ${createRes.status}). Please verify your Account Login, Password, and Broker Server (${brokerServer}).`
+        `MT5 Broker Login failed (HTTP ${createRes.status}). Please verify Login, Password, and Server (${brokerServer}).`
     );
-  }
-
-  const metaApiAccountId = createJson.id;
-
-  // Trigger cloud terminal deployment if not already deployed
-  if (createJson.state !== 'DEPLOYED') {
-    await fetch(`${PROVISIONING_BASE}/users/current/accounts/${metaApiAccountId}/deploy`, {
-      method: 'POST',
-      headers: { 'auth-token': token },
-    }).catch(() => {});
-  }
-
-  // Poll briefly (up to 10s) for region & initial real broker account info
-  let region = createJson.region || null;
-  let info = null;
-  let connectionStatus = createJson.connectionStatus || 'DEPLOYING';
-
-  for (let attempt = 0; attempt < 5; attempt++) {
-    await sleep(2000);
-    const prov = await fetchAccountProvisionState(token, metaApiAccountId);
-    if (prov?.region) region = prov.region;
-    if (prov?.connectionStatus) connectionStatus = prov.connectionStatus;
-
-    if (region) {
-      try {
-        const clientBase = getClientBase(region);
-        const infoRes = await fetch(
-          `${clientBase}/users/current/accounts/${metaApiAccountId}/account-information`,
-          { headers: { 'auth-token': token } }
-        );
-        if (infoRes.ok) {
-          info = await infoRes.json();
-          if (info && typeof info.equity === 'number') break;
-        }
-      } catch {
-        // Still warming up; Cockpit auto-sync will pull once broker finishes handshake
-      }
-    }
   }
 
   return {
     mode: 'live-mt5-cloud',
     connected: true,
-    metaApiAccountId,
-    metaApiRegion: region,
-    connectionStatus,
-    balance: Number(info?.balance ?? 0),
-    equity: Number(info?.equity ?? 0),
-    freeMargin: Number(info?.freeMargin ?? 0),
-    currency: info?.currency || 'USD',
+    pending: false,
+    metaApiAccountId: createJson.id,
+    metaApiRegion: createJson.region || null,
+    metaApiTxId: null,
+    payloadObj,
+    balance: 0,
+    equity: 0,
+    freeMargin: 0,
+    currency: 'USD',
     latencyMs: 11,
-    note: info
-      ? `Live MT5 Connected (${info.broker || brokerServer}) — Equity: ${info.equity}`
-      : 'MT5 Cloud terminal deploying — real balance & equity will sync automatically in 10–20 seconds.',
+    note: `MT5 Cloud Terminal created (${createJson.id.slice(0, 8)}...) — syncing live balance & equity...`,
   };
+}
+
+/**
+ * Background worker: completes MetaApi 202 provisioning, deploys terminal, and fetches live equity.
+ */
+export async function finishProvisioningInBackground({
+  metaApiToken,
+  txId,
+  payloadObj,
+  initialAccountId,
+  onUpdate,
+}) {
+  const token = (metaApiToken || process.env.METAAPI_TOKEN || '').trim();
+  if (!token) return;
+
+  let metaApiAccountId = initialAccountId || null;
+  let region = null;
+
+  try {
+    // Phase 1: If HTTP 202 pending, retry with same transaction-id up to 24 times (~90s)
+    if (!metaApiAccountId && txId && payloadObj) {
+      for (let i = 0; i < 24; i++) {
+        await sleep(4000);
+        const res = await fetch(`${PROVISIONING_BASE}/users/current/accounts`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'auth-token': token,
+            'transaction-id': txId,
+          },
+          body: JSON.stringify(payloadObj),
+        });
+        const json = await res.json().catch(() => ({}));
+
+        if (res.status === 202) {
+          onUpdate({
+            status: 'Connecting',
+            lastSyncNote: json.message || `Verifying broker login (${i + 1}/24)...`,
+          });
+          continue;
+        }
+
+        if (!res.ok || typeof json.id !== 'string') {
+          onUpdate({
+            status: 'Disconnected',
+            enabled: false,
+            lastSyncNote:
+              json.message ||
+              json.error ||
+              `Broker login failed (HTTP ${res.status}). Check login/password/server.`,
+          });
+          return;
+        }
+
+        metaApiAccountId = json.id;
+        region = json.region || null;
+        onUpdate({
+          metaApiAccountId,
+          metaApiRegion: region,
+          status: 'Connecting',
+          lastSyncNote: 'Account provisioned — deploying MT5 cloud terminal...',
+        });
+        break;
+      }
+    }
+
+    if (!metaApiAccountId) {
+      onUpdate({
+        status: 'Disconnected',
+        lastSyncNote: 'Timed out waiting for MetaApi provisioning. Please retry.',
+      });
+      return;
+    }
+
+    // Phase 2: Ensure deployed
+    await fetch(`${PROVISIONING_BASE}/users/current/accounts/${metaApiAccountId}/deploy`, {
+      method: 'POST',
+      headers: { 'auth-token': token },
+    }).catch(() => {});
+
+    // Phase 3: Poll regional Client API up to 20 times (~60s) for live balance & equity
+    for (let i = 0; i < 20; i++) {
+      await sleep(3000);
+      const live = await syncMtAccountLive({
+        metaApiToken: token,
+        metaApiAccountId,
+        metaApiRegion: region,
+      });
+
+      if (live?.region) region = live.region;
+      if (live?.info && typeof live.info.equity === 'number') {
+        onUpdate({
+          metaApiAccountId,
+          metaApiRegion: region,
+          balance: Number(live.info.balance ?? 0),
+          equity: Number(live.info.equity ?? 0),
+          freeMargin: Number(live.info.freeMargin ?? 0),
+          currency: live.info.currency || 'USD',
+          openTrades: live.positions.length,
+          status: 'Connected',
+          enabled: true,
+          lastSyncNote: `Live MT5 Connected (${live.info.broker || 'Broker'})`,
+        });
+        return;
+      }
+
+      onUpdate({
+        metaApiAccountId,
+        metaApiRegion: region,
+        status: 'Connecting',
+        lastSyncNote: `Cloud terminal ${live?.connectionStatus || live?.state || 'booting'}...`,
+      });
+    }
+  } catch (err) {
+    onUpdate({
+      status: 'Disconnected',
+      lastSyncNote: err?.message || 'Cloud connection error',
+    });
+  }
 }
 
 /**
