@@ -92,6 +92,7 @@ export async function connectMtAccountCloud({
   const payloadObj = {
     name: nickname || `Nexa ${role} ${loginId}`,
     type: 'cloud-g1',
+    reliability: 'regular',
     login: String(loginId).trim(),
     password: String(password),
     server: String(brokerServer).trim(),
