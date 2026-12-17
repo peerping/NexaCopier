@@ -13,6 +13,12 @@ import {
   removeMtAccountCloud,
   searchBrokerServers,
 } from './mt5Cloud.mjs';
+import {
+  isVpsMt5EngineReady,
+  startVpsMt5Node,
+  stopVpsMt5Node,
+  getActiveVpsNodesCount,
+} from './vpsMt5Runner.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -265,6 +271,8 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         service: 'NexaCopier Backend API',
         port: PORT,
+        vpsMt5Engine: isVpsMt5EngineReady() ? 'ready' : 'not-installed',
+        activeVpsNodes: getActiveVpsNodesCount(),
         mt5CloudBridge: metaApiToken ? 'live-metaapi' : 'sandbox-ready',
         deploy: lastDeployLog,
       });
@@ -663,22 +671,31 @@ const server = http.createServer(async (req, res) => {
       const brokerServer = String(body.brokerServer || '').trim();
       const loginId = String(body.loginId || '').trim();
       const password = String(body.password || '');
-      const connectionType = body.connectionType === 'metaapi' ? 'metaapi' : 'ea-bridge';
       const nickname =
         String(body.nickname || '').trim() || `${platform} ${role} #${loginId.slice(-4)}`;
 
-      if (!loginId || !brokerServer) {
+      if (!loginId || !brokerServer || !password) {
         return sendJson(res, 400, {
           ok: false,
-          error: 'Broker Server and Account Login are required.',
+          error: 'Broker Server, Account Login, and Password are required.',
         });
       }
 
       const eaToken = `nx_ea_${crypto.randomBytes(10).toString('hex')}`;
+      const accountId = `${role.toLowerCase()}-${Date.now()}`;
 
-      if (connectionType === 'ea-bridge') {
+      // Priority 1: Self-hosted Zero-EA Headless MT5 Cloud Engine on your own Hostinger VPS ($0/mo!)
+      if (isVpsMt5EngineReady()) {
+        const runner = startVpsMt5Node({
+          accountId,
+          loginId,
+          password,
+          brokerServer,
+          eaToken,
+        });
+
         const newAcc = {
-          id: `${role.toLowerCase()}-${Date.now()}`,
+          id: accountId,
           ownerEmail: user.email,
           nickname,
           role,
@@ -686,7 +703,7 @@ const server = http.createServer(async (req, res) => {
           brokerServer,
           loginId,
           eaToken,
-          encryptedPassword: password ? encryptSecret(password) : '',
+          encryptedPassword: encryptSecret(password),
           currency: body.currency || 'USD',
           balance: 0,
           credit: 0,
@@ -701,8 +718,10 @@ const server = http.createServer(async (req, res) => {
           enabled: true,
           status: 'Connecting',
           latencyMs: 9,
-          connectionMode: 'free-ea-bridge',
-          lastSyncNote: 'Paste EA Token into NexaCopierBridge EA in MT4/MT5 to stream live balance',
+          connectionMode: 'nexacloud-vps',
+          lastSyncNote: runner.started
+            ? `Connecting to ${brokerServer} on NexaCloud VPS...`
+            : runner.reason,
           createdAt: new Date().toISOString(),
         };
 
@@ -714,18 +733,11 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 201, {
           ok: true,
           account: safeAcc,
-          note: `Account ready! Copy your EA Token (${eaToken}) and attach NexaCopierBridge EA in MT5/MT4.`,
+          note: `Connecting ${loginId} (${brokerServer}) on NexaCloud — live balance will appear in ~10 seconds.`,
         });
       }
 
-      if (!password) {
-        return sendJson(res, 400, {
-          ok: false,
-          error: 'Password is required for MetaApi Cloud Bridge mode.',
-        });
-      }
-
-      // Optional MetaApi Cloud Bridge mode
+      // Priority 2: MetaApi Cloud Bridge (if funded token is configured) or Sandbox
       const cloudConn = await connectMtAccountCloud({
         metaApiToken,
         nickname,
@@ -737,7 +749,7 @@ const server = http.createServer(async (req, res) => {
       });
 
       const newAcc = {
-        id: `${role.toLowerCase()}-${Date.now()}`,
+        id: accountId,
         ownerEmail: user.email,
         nickname,
         role,
@@ -752,6 +764,7 @@ const server = http.createServer(async (req, res) => {
         equity: cloudConn.equity,
         freeMargin: cloudConn.freeMargin,
         openTrades: 0,
+        livePositions: [],
         template: role === 'Master' ? undefined : body.template || '1.0x Lot Multiplier',
         multiplier: role === 'Master' ? undefined : Number(body.multiplier) || 1.0,
         masterId: role === 'Master' ? undefined : body.masterId || undefined,
@@ -849,6 +862,7 @@ const server = http.createServer(async (req, res) => {
 
       if (method === 'DELETE') {
         const removed = db.accounts[idx];
+        stopVpsMt5Node(removed.id);
         await removeMtAccountCloud({
           metaApiToken,
           metaApiAccountId: removed.metaApiAccountId,
