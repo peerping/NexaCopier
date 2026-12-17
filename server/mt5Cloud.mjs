@@ -91,14 +91,13 @@ export async function connectMtAccountCloud({
   const txId = crypto.randomBytes(16).toString('hex');
   const payloadObj = {
     name: nickname || `Nexa ${role} ${loginId}`,
-    type: 'cloud-g2',
+    type: 'cloud-g1',
     login: String(loginId).trim(),
     password: String(password),
     server: String(brokerServer).trim(),
     platform: normalizedPlatform,
     magic: 202600,
     application: 'NexaCopier',
-    reliability: 'regular',
   };
 
   const createRes = await fetch(`${PROVISIONING_BASE}/users/current/accounts`, {
