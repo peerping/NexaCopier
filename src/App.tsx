@@ -6,6 +6,7 @@ import { HowToSection } from './components/HowToSection';
 import { LeadingCopierBanner } from './components/LeadingCopierBanner';
 import { PricingSection } from './components/PricingSection';
 import { HaveQuestionsSection } from './components/HaveQuestionsSection';
+import { TestimonialsMarquee } from './components/TestimonialsMarquee';
 import { Footer } from './components/Footer';
 import { CockpitView } from './components/CockpitView';
 import { BlogView } from './components/BlogView';
@@ -203,7 +204,7 @@ export function App() {
         <main>
           <HeroSection
             onStartTrial={() => handleOpenAuth('register', '7-Day Free Trial')}
-            onLaunchCockpit={() => navigatePath('/cockpit')}
+            onExploreFeatures={() => navigatePath('/#how-to')}
           />
 
           <PlatformsMarquee
@@ -222,6 +223,8 @@ export function App() {
           />
 
           <HaveQuestionsSection faqs={liveGeneralFaqs} />
+
+          <TestimonialsMarquee />
         </main>
       )}
 

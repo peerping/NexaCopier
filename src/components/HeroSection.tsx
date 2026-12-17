@@ -1,17 +1,15 @@
-import React, { useState } from 'react';
-import { ArrowRight, Rocket, ShieldCheck, Zap, Globe, Activity } from 'lucide-react';
+import React from 'react';
+import { ArrowRight, Compass, ShieldCheck, Zap, Globe, Activity } from 'lucide-react';
 
 interface HeroSectionProps {
   onStartTrial: () => void;
-  onLaunchCockpit: () => void;
+  onExploreFeatures: () => void;
 }
 
 export const HeroSection: React.FC<HeroSectionProps> = ({
   onStartTrial,
-  onLaunchCockpit,
+  onExploreFeatures,
 }) => {
-  const [heroTab, setHeroTab] = useState<'copier' | 'webhook'>('copier');
-
   return (
     <section
       id="hero"
@@ -41,43 +39,6 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
       {/* Main Content */}
       <div className="relative z-10 max-w-5xl mx-auto text-center flex flex-col items-center">
-        {/* HexaDelta-inspired Top 2-column Glass Switcher Pill */}
-        <div className="inline-grid grid-cols-2 rounded-2xl border border-white/20 bg-white/[0.04] backdrop-blur-md p-1.5 mb-10 shadow-[0_10px_40px_rgba(0,0,0,0.45)]">
-          <button
-            onClick={() => setHeroTab('copier')}
-            className={`cursor-pointer flex flex-col items-center justify-center px-6 sm:px-9 py-2.5 rounded-xl transition-all duration-200 ${
-              heroTab === 'copier'
-                ? 'bg-white/[0.08] text-white'
-                : 'text-white/60 hover:text-white/85'
-            }`}
-          >
-            <Zap className="w-4 h-4 text-[#10B981] mb-1" />
-            <span className="text-xs sm:text-sm font-semibold tracking-tight">Cloud Copier</span>
-            <span
-              className={`mt-1 h-[2px] w-7 rounded-full transition-opacity ${
-                heroTab === 'copier' ? 'bg-white opacity-100' : 'opacity-0'
-              }`}
-            />
-          </button>
-
-          <button
-            onClick={() => setHeroTab('webhook')}
-            className={`cursor-pointer flex flex-col items-center justify-center px-6 sm:px-9 py-2.5 rounded-xl transition-all duration-200 ${
-              heroTab === 'webhook'
-                ? 'bg-white/[0.08] text-white'
-                : 'text-white/60 hover:text-white/85'
-            }`}
-          >
-            <Globe className="w-4 h-4 text-[#10B981] mb-1" />
-            <span className="text-xs sm:text-sm font-semibold tracking-tight">Multi-Platform Sync</span>
-            <span
-              className={`mt-1 h-[2px] w-7 rounded-full transition-opacity ${
-                heroTab === 'webhook' ? 'bg-white opacity-100' : 'opacity-0'
-              }`}
-            />
-          </button>
-        </div>
-
         {/* Main Hero Heading */}
         <h1 className="text-4xl sm:text-6xl lg:text-[74px] font-extrabold tracking-[-0.035em] leading-[1.06] text-white drop-shadow-[0_6px_30px_rgba(0,0,0,0.55)]">
           One Trade. Every Account.
@@ -99,30 +60,22 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           <span className="text-emerald-300 font-semibold">Quite Possible.</span>
         </p>
 
-        {/* Context pill based on switcher */}
-        <div className="mt-5 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/25 text-xs sm:text-sm text-emerald-200">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-          {heroTab === 'copier'
-            ? 'Zero VPS required — 100% cloud-hosted institutional execution under 15ms'
-            : 'Copy seamlessly across Forex, Futures, Indices & Prop Firm accounts in real time'}
-        </div>
-
-        {/* CTA Buttons: 7 Days Free Trial + Launch Cockpit */}
-        <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4 w-full sm:w-auto">
+        {/* CTA Buttons: Compact on Mobile, Full Pill Size on Desktop */}
+        <div className="mt-8 sm:mt-10 flex flex-row flex-wrap items-center justify-center gap-3 sm:gap-4">
           <button
             onClick={onStartTrial}
-            className="cursor-pointer group w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-full bg-white text-slate-950 font-bold text-base tracking-tight shadow-[0_0_0_6px_rgba(255,255,255,0.08),0_0_55px_rgba(16,185,129,0.38)] hover:shadow-[0_0_0_7px_rgba(255,255,255,0.14),0_0_70px_rgba(16,185,129,0.6)] hover:-translate-y-0.5 transition-all duration-200"
+            className="cursor-pointer group inline-flex items-center justify-center gap-2 px-5 py-2.5 sm:px-8 sm:py-4 rounded-full bg-white text-slate-950 font-bold text-xs sm:text-base tracking-tight shadow-[0_0_0_4px_rgba(255,255,255,0.08),0_0_40px_rgba(16,185,129,0.38)] sm:shadow-[0_0_0_6px_rgba(255,255,255,0.08),0_0_55px_rgba(16,185,129,0.38)] hover:shadow-[0_0_0_7px_rgba(255,255,255,0.14),0_0_70px_rgba(16,185,129,0.6)] hover:-translate-y-0.5 transition-all duration-200"
           >
-            <span>7 Days Free Trial</span>
-            <ArrowRight className="w-4 h-4 text-emerald-600 group-hover:translate-x-1 transition-transform" />
+            <span>Start Free Trial</span>
+            <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 group-hover:translate-x-1 transition-transform" />
           </button>
 
           <button
-            onClick={onLaunchCockpit}
-            className="cursor-pointer group w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 text-white font-semibold text-base border border-emerald-400/40 hover:border-emerald-300/70 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.35)] hover:-translate-y-0.5 transition-all duration-200"
+            onClick={onExploreFeatures}
+            className="cursor-pointer group inline-flex items-center justify-center gap-2 px-5 py-2.5 sm:px-8 sm:py-4 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 text-white font-semibold text-xs sm:text-base border border-emerald-400/40 hover:border-emerald-300/70 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.35)] hover:-translate-y-0.5 transition-all duration-200"
           >
-            <Rocket className="w-4 h-4 text-emerald-400 group-hover:-translate-y-0.5 transition-transform" />
-            <span>Launch Cockpit</span>
+            <Compass className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400 group-hover:rotate-12 transition-transform" />
+            <span>Explore Features</span>
           </button>
         </div>
 

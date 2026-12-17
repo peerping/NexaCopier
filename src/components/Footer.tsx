@@ -69,21 +69,6 @@ export const Footer: React.FC<FooterProps> = ({
                 copying across MT4, MT5, cTrader, DXtrade, Tradovate, NinjaTrader, Fortex &amp;
                 TradingView.
               </p>
-              <div className="space-y-1.5 text-xs sm:text-sm text-slate-400 pt-1">
-                <div>
-                  E-mail:{' '}
-                  <a
-                    href="mailto:support@nexacopier.com"
-                    className="text-slate-200 hover:text-emerald-400 transition"
-                  >
-                    support@nexacopier.com
-                  </a>
-                </div>
-                <div className="inline-flex items-center gap-2 text-emerald-400 text-xs font-medium pt-1">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  All Cloud Nodes Operational • 99.99% Uptime
-                </div>
-              </div>
             </div>
 
             {/* 4 Link Columns (Strictly NexaCopier.com pages with real URLs) */}
@@ -290,18 +275,9 @@ export const Footer: React.FC<FooterProps> = ({
             </p>
           </div>
 
-          {/* Clean Bottom Copyright Bar (Duplicate legal links removed — Legal column above handles all legal URLs) */}
-          <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+          {/* Clean Bottom Copyright Bar */}
+          <div className="pt-6 flex items-center justify-center sm:justify-start text-xs text-slate-500">
             <div>© {new Date().getFullYear()} NexaCopier.com. All rights reserved.</div>
-            <div>
-              Cloud Trade Copier SaaS •{' '}
-              <a
-                href="mailto:support@nexacopier.com"
-                className="text-slate-400 hover:text-emerald-400 transition"
-              >
-                support@nexacopier.com
-              </a>
-            </div>
           </div>
         </div>
       </div>

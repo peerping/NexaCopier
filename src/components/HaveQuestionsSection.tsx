@@ -3,28 +3,44 @@ import { MessageSquare, CheckCircle2, ChevronDown } from 'lucide-react';
 
 const GENERAL_FAQS = [
   {
-    q: 'Do I need a VPS or to keep MT4/MT5 running on my computer?',
-    a: 'No. NexaCopier runs 100% in the cloud on our collocated LD4, NY4, and TY3 servers. Once your Master and Slave accounts are connected in the Cockpit, trades replicate 24/7 even when your computer is turned off.',
+    q: '1. What is NexaCopier?',
+    a: 'NexaCopier is a 100% cloud-hosted trade copier SaaS that automatically mirrors trades from one Master account to multiple Slave accounts in real time across MT4, MT5, cTrader, DXtrade, Tradovate, NinjaTrader, Fortex, TradingView, LMax, and FXCM.',
   },
   {
-    q: 'Can I copy trades across different platforms (e.g. MT5 to cTrader, DXtrade, or Tradovate)?',
-    a: 'Yes. NexaCopier supports full cross-platform trade copying across MT4, MT5, cTrader, TradingView, LMax, FXCM, DXtrade, Tradovate, NinjaTrader, and Fortex with automatic symbol mapping and lot/contract conversion.',
+    q: '2. Does NexaCopier support MT4 and MT5?',
+    a: 'Yes. Both MetaTrader 4 (MT4) and MetaTrader 5 (MT5) are natively supported as Master and Slave accounts—including cross-copying between MT4 and MT5 or to other platforms like cTrader, DXtrade, and Tradovate.',
   },
   {
-    q: 'Is NexaCopier safe for Prop Firm challenges and funded accounts?',
-    a: 'Yes. Each Slave account runs with isolated routing, customizable risk multipliers, built-in Equity Protector daily drawdown guards, and optional Prop-Firm Micro-Delay (15–80ms) for clean multi-account execution.',
+    q: '3. Do I need a VPS?',
+    a: 'No. NexaCopier runs entirely on our collocated cloud servers (Equinix LD4, NY4, and TY3). You never need to rent a Windows VPS, install Expert Advisors, or leave your computer turned on.',
   },
   {
-    q: 'How fast is cloud execution and does it copy partial closes & SL/TP?',
-    a: 'Average cloud replication latency is 10–15ms. Market orders, pending limit/stop orders, partial closes, breakeven moves, Stop Loss, and Take Profit modifications are all mirrored automatically in real time.',
+    q: '4. Can I connect multiple brokers?',
+    a: 'Yes. You can connect accounts from as many different brokers and prop firms as your plan supports, all managed from a single NexaCopier Cloud Cockpit.',
   },
   {
-    q: 'Can I automate TradingView Pine Script alerts directly to my brokers?',
-    a: 'Yes. Every Pro Trader and Scale workspace includes an encrypted TradingView Webhook URL inside the Cloud Cockpit so any Pine Script strategy or indicator alert can trigger instant multi-broker execution.',
+    q: '5. Can I copy trades between different brokers?',
+    a: 'Yes. NexaCopier seamlessly copies trades across different brokers and different trading platforms, with built-in automatic symbol mapping (e.g. XAUUSD to GOLD.pro or MGC) so broker naming differences never interrupt execution.',
   },
   {
-    q: 'How secure are my broker login credentials on NexaCopier?',
-    a: 'All broker credentials and API tokens are encrypted with AES-256 at rest and TLS 1.3 in transit. NexaCopier never has withdrawal access to your brokerage accounts and never shares your trading data.',
+    q: '6. Can I control lot sizes?',
+    a: 'Yes. You have full per-account risk control including Lot Multiplier, Risk % per Trade, Equity Ratio auto-scaling, Fixed Lot sizing, and Equity Protector daily drawdown limits.',
+  },
+  {
+    q: '7. What happens if my internet disconnects?',
+    a: 'Because NexaCopier runs 24/7 in the cloud, your trades continue copying normally even if your home internet disconnects, your phone loses signal, or your laptop is shut down.',
+  },
+  {
+    q: '8. Is my trading password secure?',
+    a: 'Yes. All broker credentials and API tokens are encrypted with AES-256 at rest and TLS 1.3 in transit. NexaCopier never has withdrawal access to your accounts and never shares your data.',
+  },
+  {
+    q: '9. Can I cancel my subscription?',
+    a: 'Yes. There are no long-term contracts—you can cancel or switch plans anytime in one click from your account dashboard, and your service remains active through the end of your billing cycle.',
+  },
+  {
+    q: '10. Does NexaCopier guarantee profits?',
+    a: 'No. NexaCopier is a trade synchronization and execution technology platform, not a financial advisor or signal provider. Trading leveraged markets involves risk, and all trading results depend on your own strategy and risk management.',
   },
 ];
 
@@ -34,7 +50,7 @@ interface HaveQuestionsSectionProps {
 
 export const HaveQuestionsSection: React.FC<HaveQuestionsSectionProps> = ({ faqs }) => {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
-  const activeFaqs = faqs && faqs.length > 0 ? faqs : GENERAL_FAQS;
+  const activeFaqs = faqs && faqs.length >= 10 ? faqs : GENERAL_FAQS;
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
