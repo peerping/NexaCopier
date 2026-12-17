@@ -18,6 +18,8 @@ import {
   startVpsMt5Node,
   stopVpsMt5Node,
   getActiveVpsNodesCount,
+  readVpsNodeState,
+  appendVpsNodeCommand,
 } from './vpsMt5Runner.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1162,4 +1164,108 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`[NexaCopier Backend] REST API listening on http://localhost:${PORT}`);
+
+  // Poll local VPS headless MT5 nodes every 2 seconds for live Balance, Equity, Free Margin & Open Positions
+  if (isVpsMt5EngineReady()) {
+    setInterval(() => {
+      try {
+        const db = loadDb();
+        let dirty = false;
+
+        for (const acc of db.accounts) {
+          if (acc.connectionMode !== 'nexacloud-vps') continue;
+          const st = readVpsNodeState(acc.id);
+          if (!st) continue;
+
+          const incomingPositions = Array.isArray(st.positions) ? st.positions : [];
+          const prevPositions = Array.isArray(acc.livePositions) ? acc.livePositions : [];
+          const hadInitial = Boolean(acc.lastHeartbeatAt);
+
+          if (
+            acc.balance !== Number(st.balance) ||
+            acc.equity !== Number(st.equity) ||
+            acc.freeMargin !== Number(st.freeMargin) ||
+            acc.openTrades !== Number(st.openTrades) ||
+            acc.status !== (acc.enabled ? 'Connected' : 'Inactive')
+          ) {
+            dirty = true;
+          }
+
+          acc.balance = Number(st.balance ?? acc.balance ?? 0);
+          acc.equity = Number(st.equity ?? acc.equity ?? 0);
+          acc.freeMargin = Number(st.freeMargin ?? acc.freeMargin ?? 0);
+          acc.currency = String(st.currency || acc.currency || 'USD');
+          acc.openTrades = Number(st.openTrades ?? incomingPositions.length);
+          if (st.server) acc.brokerServer = String(st.server);
+          acc.status = acc.enabled ? 'Connected' : 'Inactive';
+          acc.lastHeartbeatAt = new Date().toISOString();
+          acc.lastSyncNote = `Live MT5 Connected (${st.broker || acc.brokerServer})`;
+
+          // Real-time Master -> Slave File-IPC trade replication
+          if (acc.role === 'Master' && acc.enabled && hadInitial) {
+            const prevTickets = new Set(prevPositions.map((p) => String(p.ticket)));
+            const currTickets = new Set(incomingPositions.map((p) => String(p.ticket)));
+            const owner = db.users.find(
+              (u) => u.email.toLowerCase() === acc.ownerEmail.toLowerCase()
+            );
+            const settings = (owner && db.userCopySettings[owner.id]) || DEFAULT_COPY_SETTINGS;
+            const activeSlaves = db.accounts.filter(
+              (s) =>
+                s.role === 'Slave' &&
+                s.enabled &&
+                s.ownerEmail.toLowerCase() === acc.ownerEmail.toLowerCase() &&
+                (!s.masterId || s.masterId === acc.id)
+            );
+
+            for (const pos of incomingPositions) {
+              if (!prevTickets.has(String(pos.ticket))) {
+                dirty = true;
+                for (const slave of activeSlaves) {
+                  const mult = Number(slave.multiplier || settings.defaultMultiplier || 1.0);
+                  const scaledLots = Math.max(0.01, Number((Number(pos.lots || 0.01) * mult).toFixed(2)));
+                  const slaveSide = settings.reverseCopy
+                    ? pos.side === 'SELL' ? 'BUY' : 'SELL'
+                    : pos.side === 'SELL' ? 'SELL' : 'BUY';
+                  const mappedSymbol = `${pos.symbol}${settings.symbolSuffix || ''}`;
+                  const cmd = {
+                    id: `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                    type: 'OPEN',
+                    symbol: mappedSymbol,
+                    side: slaveSide,
+                    lots: scaledLots,
+                    sl: settings.copySlTp ? Number(pos.sl || 0) : 0,
+                    tp: settings.copySlTp ? Number(pos.tp || 0) : 0,
+                  };
+                  appendVpsNodeCommand(slave.id, cmd);
+                }
+              }
+            }
+
+            for (const oldPos of prevPositions) {
+              if (!currTickets.has(String(oldPos.ticket))) {
+                dirty = true;
+                for (const slave of activeSlaves) {
+                  appendVpsNodeCommand(slave.id, {
+                    id: `cmd-close-${Date.now()}`,
+                    type: 'CLOSE',
+                    symbol: `${oldPos.symbol}${settings.symbolSuffix || ''}`,
+                    side: oldPos.side === 'SELL' ? 'SELL' : 'BUY',
+                    lots: 0,
+                    sl: 0,
+                    tp: 0,
+                  });
+                }
+              }
+            }
+          }
+
+          acc.livePositions = incomingPositions;
+        }
+
+        if (dirty) saveDb(db);
+      } catch {
+        // Ignore transient poll errors
+      }
+    }, 2000);
+  }
 });

@@ -176,3 +176,30 @@ export function stopVpsMt5Node(accountId) {
 export function getActiveVpsNodesCount() {
   return runningProcs.size;
 }
+
+/**
+ * Reads live state written by NexaCopierBridge.ex5 (MQL5/Files/nexa_state.json)
+ */
+export function readVpsNodeState(accountId) {
+  const statePath = path.join(NODES_DIR, accountId, 'MQL5', 'Files', 'nexa_state.json');
+  if (!fs.existsSync(statePath)) return null;
+  try {
+    const raw = fs.readFileSync(statePath, 'utf8').trim();
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Writes copy command(s) for a Slave VPS node into MQL5/Files/nexa_commands.txt
+ */
+export function appendVpsNodeCommand(accountId, cmd) {
+  const filesDir = path.join(NODES_DIR, accountId, 'MQL5', 'Files');
+  if (!fs.existsSync(filesDir)) return false;
+  const cmdPath = path.join(filesDir, 'nexa_commands.txt');
+  const line = `${cmd.id}|${cmd.type}|${cmd.symbol}|${cmd.side}|${cmd.lots || 0}|${cmd.sl || 0}|${cmd.tp || 0}\n`;
+  fs.appendFileSync(cmdPath, line, 'utf8');
+  return true;
+}
