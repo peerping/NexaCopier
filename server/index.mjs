@@ -10,6 +10,7 @@ import {
   connectMtAccountCloud,
   syncMtAccountLive,
   removeMtAccountCloud,
+  searchBrokerServers,
 } from './mt5Cloud.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -263,6 +264,14 @@ const server = http.createServer(async (req, res) => {
         mt5CloudBridge: metaApiToken ? 'live-metaapi' : 'sandbox-ready',
         deploy: lastDeployLog,
       });
+    }
+
+    // Live MetaApi Broker Server Search (for MT4 / MT5 login autocomplete)
+    if (pathname === '/api/brokers/servers' && method === 'GET') {
+      const platform = url.searchParams.get('platform') || 'mt5';
+      const query = url.searchParams.get('query') || '';
+      const servers = await searchBrokerServers({ metaApiToken, platform, query });
+      return sendJson(res, 200, { ok: true, servers });
     }
 
     // =================================================================

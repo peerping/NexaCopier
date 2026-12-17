@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, ShieldCheck, Eye, EyeOff, Server, Lock, Loader2, CheckCircle2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, ShieldCheck, Eye, EyeOff, Server, Lock, Loader2 } from 'lucide-react';
 import { AccountRole, CockpitAccount } from '../../types/cockpit';
 import { SUPPORTED_PLATFORMS } from '../../data/platforms';
 
@@ -12,8 +12,8 @@ interface AddAccountModalProps {
 }
 
 const BROKER_PRESETS: Record<string, string[]> = {
-  'MetaTrader 4': ['ICMarketsSC-Live05', 'Pepperstone-Live01', 'FTMO-Server2', 'Eightcap-Live'],
-  'MetaTrader 5': ['FTMO-Server3', 'ICMarketsSC-MT5-2', 'FundingPips-Live', 'Exness-MT5Real8'],
+  'MetaTrader 4': ['OctaFX-Demo', 'OctaFX-Real', 'Exness-Trial', 'ICMarketsSC-Live05', 'Pepperstone-Live01', 'FTMO-Server2'],
+  'MetaTrader 5': ['OctaFX-Demo', 'OctaFX-Real', 'Exness-MT5Trial', 'Exness-MT5Real', 'ICMarketsSC-MT5-2', 'FTMO-Demo', 'FTMO-Server3', 'XMGlobal-MT5', 'VantageInternational-Demo'],
   cTrader: ['ICMarkets-cTrader-Live', 'Pepperstone-cTrader', 'FTMO-cTrader-Cloud'],
   DXtrade: ['FTMO-DXtrade-Live', 'FundedNext-DXtrade', 'MyFundedFX-DXtrade'],
   Tradovate: ['Tradovate-Live-CME', 'Apex-Tradovate-Eval', 'Topstep-Tradovate'],
@@ -32,7 +32,11 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
   onAccountAdded,
 }) => {
   const [platform, setPlatform] = useState(SUPPORTED_PLATFORMS[1].name); // MT5 default
-  const [brokerServer, setBrokerServer] = useState('FTMO-Server3');
+  const [brokerServer, setBrokerServer] = useState('');
+  const [serverSuggestions, setServerSuggestions] = useState<string[]>(
+    BROKER_PRESETS['MetaTrader 5']
+  );
+  const [showSuggestions, setShowSuggestions] = useState(false);
   const [loginId, setLoginId] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -44,17 +48,52 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
   const [connecting, setConnecting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  // Live MetaApi broker server search for MT4 / MT5
+  useEffect(() => {
+    const isMt =
+      platform.toLowerCase().includes('metatrader') ||
+      platform.toLowerCase().includes('mt4') ||
+      platform.toLowerCase().includes('mt5');
+    if (!isMt) {
+      setServerSuggestions(BROKER_PRESETS[platform] || []);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      try {
+        const p = platform.toLowerCase().includes('4') ? 'mt4' : 'mt5';
+        const res = await fetch(
+          `/api/brokers/servers?platform=${p}&query=${encodeURIComponent(brokerServer.trim())}`
+        );
+        if (res.ok) {
+          const json = await res.json();
+          if (Array.isArray(json.servers) && json.servers.length > 0) {
+            setServerSuggestions(json.servers);
+            return;
+          }
+        }
+      } catch {
+        // Use local fallback list
+      }
+      const fallback = BROKER_PRESETS[platform] || [];
+      setServerSuggestions(
+        brokerServer.trim()
+          ? fallback.filter((s) => s.toLowerCase().includes(brokerServer.trim().toLowerCase()))
+          : fallback
+      );
+    }, 220);
+
+    return () => clearTimeout(timer);
+  }, [platform, brokerServer]);
+
   if (!role) return null;
 
   const isMaster = role === 'Master';
-  const serverOptions = BROKER_PRESETS[platform] || ['Custom-Broker-Server'];
 
   const handlePlatformChange = (nextPlatform: string) => {
     setPlatform(nextPlatform);
-    const presets = BROKER_PRESETS[nextPlatform];
-    if (presets && presets.length > 0) {
-      setBrokerServer(presets[0]);
-    }
+    setBrokerServer('');
+    setServerSuggestions(BROKER_PRESETS[nextPlatform] || []);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -194,23 +233,42 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
               </select>
             </div>
 
-            <div>
+            <div className="relative">
               <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
                 Broker Server <span className="text-emerald-500">*</span>
               </label>
               <input
-                list="broker-servers-list"
+                type="text"
                 required
+                autoComplete="off"
                 value={brokerServer}
-                onChange={(e) => setBrokerServer(e.target.value)}
-                placeholder="e.g. FTMO-Server3"
+                onFocus={() => setShowSuggestions(true)}
+                onBlur={() => setTimeout(() => setShowSuggestions(false), 180)}
+                onChange={(e) => {
+                  setBrokerServer(e.target.value);
+                  setShowSuggestions(true);
+                }}
+                placeholder="Type broker server (e.g. OctaFX-Demo)"
                 className="w-full rounded-xl bg-slate-50 dark:bg-[#070A0F] border border-slate-200 dark:border-white/15 focus:border-emerald-500 focus:outline-none px-3.5 py-2.5 text-sm font-mono"
               />
-              <datalist id="broker-servers-list">
-                {serverOptions.map((srv) => (
-                  <option key={srv} value={srv} />
-                ))}
-              </datalist>
+              {showSuggestions && serverSuggestions.length > 0 && (
+                <div className="absolute left-0 right-0 top-full mt-1.5 z-30 max-h-48 overflow-y-auto rounded-xl bg-white dark:bg-[#0D131F] border border-slate-200 dark:border-white/15 shadow-2xl py-1">
+                  {serverSuggestions.map((srv) => (
+                    <button
+                      key={srv}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        setBrokerServer(srv);
+                        setShowSuggestions(false);
+                      }}
+                      className="cursor-pointer w-full text-left px-3.5 py-2 text-xs font-mono text-slate-800 dark:text-slate-200 hover:bg-emerald-500/15 hover:text-emerald-600 dark:hover:text-emerald-400 transition"
+                    >
+                      {srv}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 

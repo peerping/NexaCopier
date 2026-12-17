@@ -223,3 +223,88 @@ export async function removeMtAccountCloud({ metaApiToken, metaApiAccountId }) {
     headers: { 'auth-token': token },
   }).catch(() => {});
 }
+
+const FALLBACK_SERVERS = {
+  mt5: [
+    'OctaFX-Demo',
+    'OctaFX-Real',
+    'OctaFX-Real2',
+    'OctaMarkets-Demo',
+    'OctaMarkets-Real',
+    'Exness-MT5Trial',
+    'Exness-MT5Trial6',
+    'Exness-MT5Real',
+    'Exness-MT5Real8',
+    'ICMarketsSC-MT5-2',
+    'ICMarketsSC-Demo',
+    'FTMO-Demo',
+    'FTMO-Server3',
+    'Pepperstone-MT5-Live01',
+    'Pepperstone-Demo',
+    'XMGlobal-MT5',
+    'XMGlobal-MT5 2',
+    'VantageInternational-Demo',
+    'VantageInternational-Live',
+    'JustMarkets-Demo',
+    'JustMarkets-Live',
+    'RoboForex-ECN',
+    'FundingPips-Live',
+  ],
+  mt4: [
+    'OctaFX-Demo',
+    'OctaFX-Real',
+    'Exness-Trial',
+    'Exness-Real',
+    'ICMarketsSC-Demo01',
+    'ICMarketsSC-Live05',
+    'Pepperstone-Demo01',
+    'Pepperstone-Live01',
+    'FTMO-Server2',
+    'XMGlobal-Real 1',
+    'VantageInternational-Demo',
+    'Eightcap-Live',
+  ],
+};
+
+/**
+ * Search real MT4/MT5 broker server names via MetaApi Known MT Servers API.
+ */
+export async function searchBrokerServers({ metaApiToken, platform = 'mt5', query = '' }) {
+  const normPlatform = String(platform).toLowerCase().includes('4') ? 'mt4' : 'mt5';
+  const q = String(query || '').trim();
+  const token = (metaApiToken || process.env.METAAPI_TOKEN || '').trim();
+
+  if (token && q.length >= 2) {
+    try {
+      const res = await fetch(
+        `${PROVISIONING_BASE}/known-mt-servers/${normPlatform}/search?query=${encodeURIComponent(q)}`,
+        { headers: { 'auth-token': token } }
+      );
+      if (res.ok) {
+        const json = await res.json();
+        // MetaApi returns { "Broker Name": ["Server1", "Server2", ...] }
+        const servers = [];
+        if (json && typeof json === 'object') {
+          for (const list of Object.values(json)) {
+            if (Array.isArray(list)) {
+              for (const srv of list) {
+                if (typeof srv === 'string' && !servers.includes(srv)) {
+                  servers.push(srv);
+                }
+              }
+            }
+          }
+        }
+        if (servers.length > 0) {
+          return servers.slice(0, 30);
+        }
+      }
+    } catch {
+      // Fall back to curated popular server list
+    }
+  }
+
+  const base = FALLBACK_SERVERS[normPlatform] || FALLBACK_SERVERS.mt5;
+  if (!q) return base;
+  return base.filter((s) => s.toLowerCase().includes(q.toLowerCase()));
+}
