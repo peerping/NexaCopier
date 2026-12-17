@@ -6,8 +6,9 @@ import { SUPPORTED_PLATFORMS } from '../../data/platforms';
 interface AddAccountModalProps {
   role: AccountRole | null;
   masters: CockpitAccount[];
+  authToken?: string | null;
   onClose: () => void;
-  onAccountAdded: (account: CockpitAccount) => void;
+  onAccountAdded: (account: CockpitAccount, note?: string) => void;
 }
 
 const BROKER_PRESETS: Record<string, string[]> = {
@@ -26,6 +27,7 @@ const BROKER_PRESETS: Record<string, string[]> = {
 export const AddAccountModal: React.FC<AddAccountModalProps> = ({
   role,
   masters,
+  authToken,
   onClose,
   onAccountAdded,
 }) => {
@@ -40,6 +42,7 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
   const [multiplier, setMultiplier] = useState('1.0');
   const [linkedMasterId, setLinkedMasterId] = useState(masters[0]?.id || '');
   const [connecting, setConnecting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   if (!role) return null;
 
@@ -54,11 +57,52 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!loginId.trim()) return;
+    setErrorMsg(null);
     setConnecting(true);
 
+    // If user is authenticated, persist & connect via real NexaCopier Cloud Backend + MT5 Bridge
+    if (authToken) {
+      try {
+        const res = await fetch('/api/cockpit/accounts', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({
+            role,
+            platform,
+            brokerServer: brokerServer.trim(),
+            loginId: loginId.trim(),
+            password,
+            nickname: nickname.trim(),
+            currency,
+            template: isMaster ? undefined : template,
+            multiplier: isMaster ? undefined : parseFloat(multiplier) || 1.0,
+            masterId: isMaster ? undefined : linkedMasterId || masters[0]?.id,
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok || !json.ok) {
+          setErrorMsg(json.error || 'Failed to connect trading account.');
+          setConnecting(false);
+          return;
+        }
+        setConnecting(false);
+        onAccountAdded(json.account, json.note);
+        onClose();
+        return;
+      } catch {
+        setErrorMsg('Unable to reach cloud connector server. Please try again.');
+        setConnecting(false);
+        return;
+      }
+    }
+
+    // Guest sandbox fallback when not logged in
     setTimeout(() => {
       const startBalance = isMaster ? 100000 : 50000;
       const newAccount: CockpitAccount = {
@@ -77,13 +121,13 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
         template: isMaster ? undefined : template,
         multiplier: isMaster ? undefined : parseFloat(multiplier) || 1.0,
         masterId: isMaster ? undefined : linkedMasterId || masters[0]?.id,
-        plan: 'Pro Cloud',
+        plan: '7-Day Trial',
         enabled: true,
         status: 'Connected',
         latencyMs: 9 + Math.floor(Math.random() * 5),
       };
       setConnecting(false);
-      onAccountAdded(newAccount);
+      onAccountAdded(newAccount, 'Added in local preview — sign in free for 7-day cloud persistence');
       onClose();
     }, 450);
   };
@@ -126,6 +170,11 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {errorMsg && (
+            <div className="rounded-xl bg-rose-500/12 border border-rose-500/30 px-4 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
+              {errorMsg}
+            </div>
+          )}
           {/* Row 1: Platform & Broker Server */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>

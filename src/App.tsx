@@ -10,7 +10,7 @@ import { TestimonialsMarquee } from './components/TestimonialsMarquee';
 import { Footer } from './components/Footer';
 import { CockpitView } from './components/CockpitView';
 import { BlogView } from './components/BlogView';
-import { AuthModal } from './components/AuthModal';
+import { AuthModal, AuthUserProfile } from './components/AuthModal';
 import { LegalPageView, LegalSlug } from './components/LegalPageView';
 import { BLOG_POSTS, BlogPost } from './data/blogPosts';
 import {
@@ -37,7 +37,33 @@ export function App() {
   const [currentPath, setCurrentPath] = useState<string>(() => getCleanPath());
   const [authMode, setAuthMode] = useState<'register' | 'login' | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
-  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(() =>
+    localStorage.getItem('nexa_user_token')
+  );
+  const [authUser, setAuthUser] = useState<AuthUserProfile | null>(null);
+  const userEmail = authUser?.email || null;
+
+  // Hydrate authenticated user session on page reload
+  useEffect(() => {
+    if (!authToken) {
+      setAuthUser(null);
+      return;
+    }
+    fetch('/api/auth/me', {
+      headers: { Authorization: `Bearer ${authToken}` },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (json?.ok && json.user) {
+          setAuthUser(json.user);
+        } else {
+          localStorage.removeItem('nexa_user_token');
+          setAuthToken(null);
+          setAuthUser(null);
+        }
+      })
+      .catch(() => {});
+  }, [authToken]);
 
   // Live CMS content hydrated from Backend API (/api/public/content)
   const [livePricing, setLivePricing] = useState<AdminPlan[] | undefined>(undefined);
@@ -121,11 +147,19 @@ export function App() {
     setAuthMode(mode);
   };
 
-  const handleAuthSuccess = (email: string) => {
-    setUserEmail(email);
+  const handleAuthSuccess = (token: string, user: AuthUserProfile) => {
+    localStorage.setItem('nexa_user_token', token);
+    setAuthToken(token);
+    setAuthUser(user);
     setAuthMode(null);
     setSelectedPlan(null);
     navigatePath('/cockpit');
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('nexa_user_token');
+    setAuthToken(null);
+    setAuthUser(null);
   };
 
   // Resolve current route
@@ -196,7 +230,7 @@ export function App() {
           onNavigate={handleNavigateView}
           onOpenAuth={(mode) => handleOpenAuth(mode)}
           userEmail={userEmail}
-          onLogout={() => setUserEmail(null)}
+          onLogout={handleLogout}
         />
       )}
 
@@ -234,8 +268,10 @@ export function App() {
           onToggleTheme={handleToggleTheme}
           onBackHome={(hash) => navigatePath(hash ? `/${hash}` : '/')}
           userEmail={userEmail}
+          authToken={authToken}
+          authUser={authUser}
           onOpenAuth={(mode) => handleOpenAuth(mode)}
-          onLogout={() => setUserEmail(null)}
+          onLogout={handleLogout}
         />
       )}
 

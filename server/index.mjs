@@ -5,6 +5,12 @@ import crypto from 'node:crypto';
 import { exec } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { SEED_DATA } from './seedData.mjs';
+import {
+  encryptSecret,
+  connectMtAccountCloud,
+  syncMtAccountLive,
+  removeMtAccountCloud,
+} from './mt5Cloud.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -12,22 +18,115 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const DB_PATH = path.join(__dirname, 'data.json');
 const PORT = process.env.PORT || 4000;
 const GITHUB_WEBHOOK_SECRET = process.env.GITHUB_WEBHOOK_SECRET || '';
+const SESSION_SECRET = process.env.NEXA_SESSION_SECRET || 'nexacopier-jwt-hmac-secret-2026';
+
 let deployInProgress = false;
 let lastDeployLog = { status: 'idle', time: null, message: 'No deployments triggered yet.' };
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@nexacopier.com';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'NexaAdmin2026!';
-const VALID_TOKENS = new Set(['nx_admin_demo_token']);
+const VALID_ADMIN_TOKENS = new Set(['nx_admin_demo_token']);
+
+const DEFAULT_COPY_SETTINGS = {
+  riskMode: 'Lot Multiplier',
+  defaultMultiplier: 1.0,
+  copySlTp: true,
+  copyPendingOrders: true,
+  reverseCopy: false,
+  maxDailyDrawdownPct: 4.0,
+  propFirmRandomDelay: true,
+  symbolSuffix: '',
+};
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
+
+function verifyPassword(password, stored) {
+  if (!stored || !stored.includes(':')) return false;
+  const [salt, expectedHex] = stored.split(':');
+  const derived = crypto.scryptSync(String(password), salt, 64);
+  const expected = Buffer.from(expectedHex, 'hex');
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
+}
+
+function createUserToken(userId, email) {
+  const payload = Buffer.from(
+    JSON.stringify({ uid: userId, email, exp: Date.now() + 30 * 24 * 60 * 60 * 1000 })
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(payload)
+    .digest('base64url');
+  return `nxu.${payload}.${sig}`;
+}
+
+function verifyUserToken(token) {
+  if (!token || !token.startsWith('nxu.')) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [, payload, sig] = parts;
+  const expectedSig = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(payload)
+    .digest('base64url');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expectedSig);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (decoded.exp && decoded.exp < Date.now()) return null;
+    return decoded;
+  } catch {
+    return null;
+  }
+}
+
+function computeTrialInfo(user) {
+  if (!user.trialEndsAt) {
+    return { isTrial: user.status === 'Trial', trialDaysRemaining: user.status === 'Trial' ? 7 : 0 };
+  }
+  const msLeft = new Date(user.trialEndsAt).getTime() - Date.now();
+  const daysLeft = Math.max(0, Math.ceil(msLeft / (24 * 60 * 60 * 1000)));
+  return {
+    isTrial: user.status === 'Trial',
+    trialDaysRemaining: daysLeft,
+    trialExpired: user.status === 'Trial' && msLeft <= 0,
+  };
+}
+
+function sanitizeUser(user) {
+  const { passwordHash, ...safe } = user;
+  return {
+    ...safe,
+    ...computeTrialInfo(user),
+  };
+}
 
 function loadDb() {
   if (!fs.existsSync(DB_PATH)) {
-    fs.writeFileSync(DB_PATH, JSON.stringify(SEED_DATA, null, 2), 'utf8');
-    return structuredClone(SEED_DATA);
+    const initial = {
+      ...structuredClone(SEED_DATA),
+      orders: [],
+      userCopySettings: {},
+    };
+    fs.writeFileSync(DB_PATH, JSON.stringify(initial, null, 2), 'utf8');
+    return initial;
   }
   try {
-    return JSON.parse(fs.readFileSync(DB_PATH, 'utf8'));
+    const parsed = JSON.parse(fs.readFileSync(DB_PATH, 'utf8'));
+    if (!Array.isArray(parsed.orders)) parsed.orders = [];
+    if (!parsed.userCopySettings) parsed.userCopySettings = {};
+    return parsed;
   } catch {
-    return structuredClone(SEED_DATA);
+    return {
+      ...structuredClone(SEED_DATA),
+      orders: [],
+      userCopySettings: {},
+    };
   }
 }
 
@@ -67,6 +166,22 @@ async function readBody(req) {
   } catch {
     return {};
   }
+}
+
+function isAdminAuthorized(req) {
+  const auth = req.headers.authorization || '';
+  const token = auth.replace(/^Bearer\s+/i, '').trim();
+  return VALID_ADMIN_TOKENS.has(token);
+}
+
+function getAuthenticatedUser(req, db) {
+  const auth = req.headers.authorization || '';
+  const token = auth.replace(/^Bearer\s+/i, '').trim();
+  const decoded = verifyUserToken(token);
+  if (!decoded) return null;
+  const user = db.users.find((u) => u.id === decoded.uid);
+  if (!user || user.status === 'Suspended') return null;
+  return user;
 }
 
 function verifyGitHubSignature(rawBody, signatureHeader) {
@@ -116,18 +231,14 @@ function triggerGitHubDeploy() {
   return { started: true, message: 'Deployment started from GitHub main.' };
 }
 
-function isAuthorized(req) {
-  const auth = req.headers.authorization || '';
-  const token = auth.replace(/^Bearer\s+/i, '').trim();
-  return VALID_TOKENS.has(token);
-}
-
 function slugify(text) {
-  return String(text || '')
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '') || `post-${Date.now()}`;
+  return (
+    String(text || '')
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || `post-${Date.now()}`
+  );
 }
 
 const server = http.createServer(async (req, res) => {
@@ -141,6 +252,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
     const db = loadDb();
+    const metaApiToken = db.settings?.metaApiToken || process.env.METAAPI_TOKEN || '';
 
     // Health check
     if (pathname === '/api/health' && method === 'GET') {
@@ -148,8 +260,323 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         service: 'NexaCopier Backend API',
         port: PORT,
+        mt5CloudBridge: metaApiToken ? 'live-metaapi' : 'sandbox-ready',
         deploy: lastDeployLog,
       });
+    }
+
+    // =================================================================
+    // USER EMAIL AUTH + 7-DAY FREE TRIAL (NO PAYMENT REQUIRED)
+    // =================================================================
+    if (pathname === '/api/auth/register' && method === 'POST') {
+      const body = await readBody(req);
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+      const name = String(body.name || email.split('@')[0] || 'Trader').trim();
+      const selectedPlan = String(body.plan || 'Pro Trader');
+
+      if (!email || !email.includes('@')) {
+        return sendJson(res, 400, { ok: false, error: 'Please enter a valid email address.' });
+      }
+      if (password.length < 6) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'Password must be at least 6 characters long.',
+        });
+      }
+
+      const existing = db.users.find((u) => u.email.toLowerCase() === email);
+      if (existing) {
+        return sendJson(res, 409, {
+          ok: false,
+          error: 'An account with this email already exists. Please sign in instead.',
+        });
+      }
+
+      const trialDays = Number(db.settings?.trialDays) || 7;
+      const now = Date.now();
+      const trialEndsAt = new Date(now + trialDays * 24 * 60 * 60 * 1000).toISOString();
+      const planLimits = { Starter: 3, 'Pro Trader': 15, 'Prop Firm Scale': 50 };
+
+      const newUser = {
+        id: `usr-${Date.now()}`,
+        name,
+        email,
+        passwordHash: hashPassword(password),
+        plan: planLimits[selectedPlan] ? selectedPlan : 'Pro Trader',
+        billing: `${trialDays}-Day Free Trial`,
+        status: 'Trial',
+        paymentRequired: false,
+        trialStartedAt: new Date(now).toISOString(),
+        trialEndsAt,
+        accountsUsed: 0,
+        accountsLimit: planLimits[selectedPlan] || 15,
+        joinedAt: new Date(now).toISOString().slice(0, 10),
+        mrr: 0,
+      };
+
+      db.users.unshift(newUser);
+      saveDb(db);
+
+      const token = createUserToken(newUser.id, newUser.email);
+      return sendJson(res, 201, {
+        ok: true,
+        token,
+        user: sanitizeUser(newUser),
+        message: `Welcome! Your ${trialDays}-day free trial is active with no payment required.`,
+      });
+    }
+
+    if (pathname === '/api/auth/login' && method === 'POST') {
+      const body = await readBody(req);
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+
+      const user = db.users.find((u) => u.email.toLowerCase() === email);
+      if (!user) {
+        return sendJson(res, 401, {
+          ok: false,
+          error: 'No account found with this email. Please register for your free 7-day trial.',
+        });
+      }
+      if (user.status === 'Suspended') {
+        return sendJson(res, 403, {
+          ok: false,
+          error: 'This account has been suspended. Please contact support.',
+        });
+      }
+      // Allow seed users without passwordHash to set password on first login or reject wrong password
+      if (user.passwordHash) {
+        if (!verifyPassword(password, user.passwordHash)) {
+          return sendJson(res, 401, { ok: false, error: 'Incorrect password.' });
+        }
+      } else if (password.length >= 6) {
+        user.passwordHash = hashPassword(password);
+        saveDb(db);
+      } else {
+        return sendJson(res, 401, { ok: false, error: 'Incorrect password.' });
+      }
+
+      const token = createUserToken(user.id, user.email);
+      return sendJson(res, 200, {
+        ok: true,
+        token,
+        user: sanitizeUser(user),
+      });
+    }
+
+    if (pathname === '/api/auth/me' && method === 'GET') {
+      const user = getAuthenticatedUser(req, db);
+      if (!user) {
+        return sendJson(res, 401, { ok: false, error: 'Not authenticated' });
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        user: sanitizeUser(user),
+        mt5BridgeConfigured: Boolean(metaApiToken),
+      });
+    }
+
+    // =================================================================
+    // AUTHENTICATED USER COCKPIT + REAL MT5 CLOUD CONNECTOR APIs
+    // =================================================================
+    if (pathname === '/api/cockpit' && method === 'GET') {
+      const user = getAuthenticatedUser(req, db);
+      if (!user) {
+        return sendJson(res, 401, { ok: false, error: 'Please sign in to access your Cloud Cockpit.' });
+      }
+      const accounts = db.accounts
+        .filter((a) => a.ownerEmail.toLowerCase() === user.email.toLowerCase())
+        .map(({ encryptedPassword, ...safe }) => safe);
+      const orders = db.orders.filter(
+        (o) => o.ownerEmail && o.ownerEmail.toLowerCase() === user.email.toLowerCase()
+      );
+      const copySettings = db.userCopySettings[user.id] || DEFAULT_COPY_SETTINGS;
+
+      return sendJson(res, 200, {
+        ok: true,
+        user: sanitizeUser(user),
+        accounts,
+        orders,
+        copySettings,
+        mt5BridgeConfigured: Boolean(metaApiToken),
+      });
+    }
+
+    if (pathname === '/api/cockpit/accounts' && method === 'POST') {
+      const user = getAuthenticatedUser(req, db);
+      if (!user) {
+        return sendJson(res, 401, { ok: false, error: 'Please sign in first.' });
+      }
+
+      const trialInfo = computeTrialInfo(user);
+      if (trialInfo.trialExpired) {
+        return sendJson(res, 403, {
+          ok: false,
+          error: 'Your 7-day free trial has ended. Please upgrade your plan to add more accounts.',
+        });
+      }
+
+      const userAccounts = db.accounts.filter(
+        (a) => a.ownerEmail.toLowerCase() === user.email.toLowerCase()
+      );
+      if (userAccounts.length >= (user.accountsLimit || 15)) {
+        return sendJson(res, 403, {
+          ok: false,
+          error: `Account limit reached (${user.accountsLimit} accounts on ${user.plan}).`,
+        });
+      }
+
+      const body = await readBody(req);
+      const role = body.role === 'Master' ? 'Master' : 'Slave';
+      const platform = String(body.platform || 'MetaTrader 5');
+      const brokerServer = String(body.brokerServer || '').trim();
+      const loginId = String(body.loginId || '').trim();
+      const password = String(body.password || '');
+      const nickname =
+        String(body.nickname || '').trim() || `${platform} ${role} #${loginId.slice(-4)}`;
+
+      if (!loginId || !brokerServer || !password) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'Broker Server, Account Login, and Password are required.',
+        });
+      }
+
+      // Connect via real MT5/MT4 Cloud Bridge (MetaApi when token is configured, or Cloud Sandbox)
+      const cloudConn = await connectMtAccountCloud({
+        metaApiToken,
+        nickname,
+        platform,
+        loginId,
+        password,
+        brokerServer,
+        role,
+      });
+
+      const newAcc = {
+        id: `${role.toLowerCase()}-${Date.now()}`,
+        ownerEmail: user.email,
+        nickname,
+        role,
+        platform,
+        brokerServer,
+        loginId,
+        encryptedPassword: encryptSecret(password),
+        currency: body.currency || cloudConn.currency || 'USD',
+        balance: cloudConn.balance,
+        credit: 0,
+        equity: cloudConn.equity,
+        freeMargin: cloudConn.freeMargin,
+        openTrades: 0,
+        template: role === 'Master' ? undefined : body.template || '1.0x Lot Multiplier',
+        multiplier: role === 'Master' ? undefined : Number(body.multiplier) || 1.0,
+        masterId: role === 'Master' ? undefined : body.masterId || undefined,
+        plan: user.status === 'Trial' ? '7-Day Free Trial' : user.plan,
+        enabled: true,
+        status: 'Connected',
+        latencyMs: cloudConn.latencyMs,
+        connectionMode: cloudConn.mode,
+        metaApiAccountId: cloudConn.metaApiAccountId,
+        createdAt: new Date().toISOString(),
+      };
+
+      db.accounts.unshift(newAcc);
+      user.accountsUsed = userAccounts.length + 1;
+      saveDb(db);
+
+      const { encryptedPassword, ...safeAcc } = newAcc;
+      return sendJson(res, 201, {
+        ok: true,
+        account: safeAcc,
+        note: cloudConn.note,
+      });
+    }
+
+    // Live Sync single MT5/MT4 account balance & positions
+    if (pathname.startsWith('/api/cockpit/accounts/') && pathname.endsWith('/sync') && method === 'POST') {
+      const user = getAuthenticatedUser(req, db);
+      if (!user) return sendJson(res, 401, { ok: false, error: 'Unauthorized' });
+      const parts = pathname.split('/');
+      const accId = parts[parts.length - 2];
+      const acc = db.accounts.find(
+        (a) => a.id === accId && a.ownerEmail.toLowerCase() === user.email.toLowerCase()
+      );
+      if (!acc) return sendJson(res, 404, { ok: false, error: 'Account not found' });
+
+      const live = await syncMtAccountLive({
+        metaApiToken,
+        metaApiAccountId: acc.metaApiAccountId,
+      });
+
+      if (live?.info) {
+        acc.balance = Number(live.info.balance ?? acc.balance);
+        acc.equity = Number(live.info.equity ?? acc.equity);
+        acc.freeMargin = Number(live.info.freeMargin ?? acc.freeMargin);
+        acc.openTrades = live.positions.length;
+        saveDb(db);
+      }
+
+      const { encryptedPassword, ...safeAcc } = acc;
+      return sendJson(res, 200, {
+        ok: true,
+        account: safeAcc,
+        liveSynced: Boolean(live?.info),
+        positions: live?.positions || [],
+      });
+    }
+
+    if (pathname.startsWith('/api/cockpit/accounts/') && (method === 'PATCH' || method === 'DELETE')) {
+      const user = getAuthenticatedUser(req, db);
+      if (!user) return sendJson(res, 401, { ok: false, error: 'Unauthorized' });
+      const accId = pathname.split('/').pop();
+      const idx = db.accounts.findIndex(
+        (a) => a.id === accId && a.ownerEmail.toLowerCase() === user.email.toLowerCase()
+      );
+      if (idx === -1) return sendJson(res, 404, { ok: false, error: 'Account not found' });
+
+      if (method === 'DELETE') {
+        const removed = db.accounts[idx];
+        await removeMtAccountCloud({
+          metaApiToken,
+          metaApiAccountId: removed.metaApiAccountId,
+        });
+        db.accounts.splice(idx, 1);
+        user.accountsUsed = db.accounts.filter(
+          (a) => a.ownerEmail.toLowerCase() === user.email.toLowerCase()
+        ).length;
+        saveDb(db);
+        return sendJson(res, 200, { ok: true });
+      }
+
+      const body = await readBody(req);
+      db.accounts[idx] = {
+        ...db.accounts[idx],
+        enabled: typeof body.enabled === 'boolean' ? body.enabled : db.accounts[idx].enabled,
+        status:
+          typeof body.enabled === 'boolean'
+            ? body.enabled
+              ? 'Connected'
+              : 'Inactive'
+            : db.accounts[idx].status,
+        multiplier: body.multiplier ?? db.accounts[idx].multiplier,
+        template: body.template ?? db.accounts[idx].template,
+      };
+      saveDb(db);
+      const { encryptedPassword, ...safeAcc } = db.accounts[idx];
+      return sendJson(res, 200, { ok: true, account: safeAcc });
+    }
+
+    if (pathname === '/api/cockpit/settings' && method === 'PUT') {
+      const user = getAuthenticatedUser(req, db);
+      if (!user) return sendJson(res, 401, { ok: false, error: 'Unauthorized' });
+      const body = await readBody(req);
+      db.userCopySettings[user.id] = {
+        ...(db.userCopySettings[user.id] || DEFAULT_COPY_SETTINGS),
+        ...body,
+      };
+      saveDb(db);
+      return sendJson(res, 200, { ok: true, copySettings: db.userCopySettings[user.id] });
     }
 
     // GitHub Push Webhook Auto-Deploy (HMAC-SHA256 verified)
@@ -186,7 +613,7 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       if (body.email === ADMIN_EMAIL && body.password === ADMIN_PASSWORD) {
         const token = `nx_admin_${Date.now().toString(36)}`;
-        VALID_TOKENS.add(token);
+        VALID_ADMIN_TOKENS.add(token);
         return sendJson(res, 200, {
           ok: true,
           token,
@@ -198,8 +625,9 @@ const server = http.createServer(async (req, res) => {
 
     // Public Bootstrap (used by homepage, pricing, blog, FAQs)
     if (pathname === '/api/public/content' && method === 'GET') {
+      const { metaApiToken: _hidden, ...publicSettings } = db.settings || {};
       return sendJson(res, 200, {
-        settings: db.settings,
+        settings: publicSettings,
         pricing: db.pricing,
         blog: db.blog,
         pricingFaqs: db.pricingFaqs,
@@ -227,11 +655,10 @@ const server = http.createServer(async (req, res) => {
 
     // All /api/admin/* routes require admin token
     if (pathname.startsWith('/api/admin/')) {
-      if (!isAuthorized(req)) {
+      if (!isAdminAuthorized(req)) {
         return sendJson(res, 401, { ok: false, error: 'Unauthorized' });
       }
 
-      // Full Admin Dashboard Snapshot
       if (pathname === '/api/admin/overview' && method === 'GET') {
         const totalMrr = db.users.reduce((sum, u) => sum + (Number(u.mrr) || 0), 0);
         return sendJson(res, 200, {
@@ -246,10 +673,11 @@ const server = http.createServer(async (req, res) => {
             totalMrr,
           },
           ...db,
+          users: db.users.map(sanitizeUser),
+          accounts: db.accounts.map(({ encryptedPassword, ...safe }) => safe),
         });
       }
 
-      // USERS CRUD
       if (pathname === '/api/admin/users' && method === 'POST') {
         const body = await readBody(req);
         const planLimits = { Starter: 3, 'Pro Trader': 15, 'Prop Firm Scale': 50 };
@@ -266,11 +694,11 @@ const server = http.createServer(async (req, res) => {
           accountsUsed: Number(body.accountsUsed) || 0,
           accountsLimit: planLimits[plan] || 15,
           joinedAt: new Date().toISOString().slice(0, 10),
-          mrr: status === 'Active' ? (planMrr[plan] || 0) : 0,
+          mrr: status === 'Active' ? planMrr[plan] || 0 : 0,
         };
         db.users.unshift(user);
         saveDb(db);
-        return sendJson(res, 201, { ok: true, user });
+        return sendJson(res, 201, { ok: true, user: sanitizeUser(user) });
       }
 
       if (pathname.startsWith('/api/admin/users/') && (method === 'PATCH' || method === 'DELETE')) {
@@ -293,14 +721,13 @@ const server = http.createServer(async (req, res) => {
             plan: nextPlan,
             status: nextStatus,
             accountsLimit: planLimits[nextPlan] || u.accountsLimit,
-            mrr: nextStatus === 'Active' ? (planMrr[nextPlan] ?? u.mrr) : 0,
+            mrr: nextStatus === 'Active' ? planMrr[nextPlan] ?? u.mrr : 0,
           };
         });
         saveDb(db);
         return sendJson(res, 200, { ok: true });
       }
 
-      // CLOUD ACCOUNTS CRUD
       if (pathname.startsWith('/api/admin/accounts/') && (method === 'PATCH' || method === 'DELETE')) {
         const id = pathname.split('/').pop();
         if (method === 'DELETE') {
@@ -314,7 +741,6 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true });
       }
 
-      // PRICING UPDATE
       if (pathname === '/api/admin/pricing' && method === 'PUT') {
         const body = await readBody(req);
         if (Array.isArray(body.pricing)) {
@@ -325,7 +751,6 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 400, { ok: false, error: 'Invalid pricing array' });
       }
 
-      // BLOG CRUD
       if (pathname === '/api/admin/blog' && method === 'POST') {
         const body = await readBody(req);
         const slug = slugify(body.slug || body.title);
@@ -369,7 +794,6 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true });
       }
 
-      // INQUIRIES UPDATE / DELETE
       if (pathname.startsWith('/api/admin/inquiries/') && (method === 'PATCH' || method === 'DELETE')) {
         const id = pathname.split('/').pop();
         if (method === 'DELETE') {
@@ -383,7 +807,6 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true });
       }
 
-      // FAQS UPDATE
       if (pathname === '/api/admin/faqs' && method === 'PUT') {
         const body = await readBody(req);
         if (Array.isArray(body.pricingFaqs)) db.pricingFaqs = body.pricingFaqs;
@@ -392,13 +815,11 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true });
       }
 
-      // MANUAL DEPLOY FROM ADMIN PANEL
       if (pathname === '/api/admin/deploy' && method === 'POST') {
         const result = triggerGitHubDeploy();
         return sendJson(res, 202, { ok: true, ...result, deploy: lastDeployLog });
       }
 
-      // SETTINGS UPDATE
       if (pathname === '/api/admin/settings' && method === 'PUT') {
         const body = await readBody(req);
         db.settings = { ...db.settings, ...body };

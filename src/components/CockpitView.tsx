@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   LayoutDashboard,
   Users,
@@ -36,12 +36,15 @@ import {
 import { AddAccountModal } from './cockpit/AddAccountModal';
 import { CopySettingsModal } from './cockpit/CopySettingsModal';
 import { BrandLogo } from './BrandLogo';
+import { AuthUserProfile } from './AuthModal';
 
 interface CockpitViewProps {
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
   onBackHome: (hash?: string) => void;
   userEmail: string | null;
+  authToken?: string | null;
+  authUser?: AuthUserProfile | null;
   onOpenAuth: (mode: 'register' | 'login') => void;
   onLogout: () => void;
 }
@@ -243,12 +246,15 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
   onToggleTheme,
   onBackHome,
   userEmail,
+  authToken,
+  authUser,
   onOpenAuth,
   onLogout,
 }) => {
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(true);
   const [onboardingCollapsed, setOnboardingCollapsed] = useState(false);
+  const [mt5BridgeLive, setMt5BridgeLive] = useState(false);
 
   // Collapsible sections
   const [ordersCollapsed, setOrdersCollapsed] = useState(false);
@@ -292,8 +298,28 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 3200);
+    setTimeout(() => setToastMsg(null), 3600);
   };
+
+  // Load persisted cloud accounts & copy settings when signed in
+  useEffect(() => {
+    if (!authToken) {
+      setAccounts(INITIAL_ACCOUNTS);
+      return;
+    }
+    fetch('/api/cockpit', {
+      headers: { Authorization: `Bearer ${authToken}` },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (json?.ok) {
+          setAccounts(Array.isArray(json.accounts) ? json.accounts : []);
+          if (json.copySettings) setCopySettings(json.copySettings);
+          setMt5BridgeLive(Boolean(json.mt5BridgeConfigured));
+        }
+      })
+      .catch(() => {});
+  }, [authToken]);
 
   // Derived data
   const masters = useMemo(() => accounts.filter((a) => a.role === 'Master'), [accounts]);
@@ -374,28 +400,73 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
   }, [slaves, slavesSearch, slavesStatusFilter]);
 
   // Actions
-  const handleAccountAdded = (acc: CockpitAccount) => {
+  const handleAccountAdded = (acc: CockpitAccount, note?: string) => {
     setAccounts((prev) => [acc, ...prev]);
-    showToast(`${acc.role} "${acc.nickname}" (${acc.platform}) connected in ${acc.latencyMs}ms`);
+    showToast(
+      note || `${acc.role} "${acc.nickname}" (${acc.platform}) connected in ${acc.latencyMs}ms`
+    );
   };
 
-  const handleToggleAccount = (id: string) => {
+  const handleToggleAccount = async (id: string) => {
+    const target = accounts.find((a) => a.id === id);
+    if (!target) return;
+    const nextEnabled = !target.enabled;
     setAccounts((prev) =>
       prev.map((a) =>
         a.id === id
           ? {
               ...a,
-              enabled: !a.enabled,
-              status: !a.enabled ? 'Connected' : 'Inactive',
+              enabled: nextEnabled,
+              status: nextEnabled ? 'Connected' : 'Inactive',
             }
           : a
       )
     );
+    if (authToken) {
+      await fetch(`/api/cockpit/accounts/${id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ enabled: nextEnabled }),
+      }).catch(() => {});
+    }
   };
 
-  const handleDeleteAccount = (id: string) => {
+  const handleSyncAccount = async (id: string) => {
+    if (!authToken) {
+      showToast('Sign in to sync live MT5/MT4 account data');
+      return;
+    }
+    try {
+      const res = await fetch(`/api/cockpit/accounts/${id}/sync`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      const json = await res.json();
+      if (json?.ok && json.account) {
+        setAccounts((prev) => prev.map((a) => (a.id === id ? json.account : a)));
+        showToast(
+          json.liveSynced
+            ? `Live MT5 balance synced ($${formatMoney(json.account.equity)})`
+            : 'Account heartbeat verified (Cloud node active)'
+        );
+      }
+    } catch {
+      showToast('Sync check completed');
+    }
+  };
+
+  const handleDeleteAccount = async (id: string) => {
     setAccounts((prev) => prev.filter((a) => a.id !== id));
-    showToast('Account disconnected and removed from cluster');
+    if (authToken) {
+      await fetch(`/api/cockpit/accounts/${id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${authToken}` },
+      }).catch(() => {});
+    }
+    showToast('Account disconnected and removed from cloud cluster');
   };
 
   const handleTestCopyTrade = () => {
@@ -627,14 +698,19 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
               </span>
             </button>
 
-            {/* Plan Slot Badge */}
+            {/* Plan / 7-Day Free Trial Slot Badge */}
             <button
               type="button"
               onClick={() => onBackHome('#pricing')}
               className="cursor-pointer hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-emerald-500/40 transition"
             >
               <ShoppingCart className="w-3.5 h-3.5 text-emerald-500" />
-              <span>Pro Trial • {accounts.length}/15</span>
+              <span>
+                {authUser?.isTrial
+                  ? `7-Day Free Trial (${authUser.trialDaysRemaining ?? 7}d left)`
+                  : authUser?.plan || 'Free Trial'}{' '}
+                • {accounts.length}/{authUser?.accountsLimit || 15}
+              </span>
             </button>
 
             {/* Theme Mode Toggle (Moon / Sun) */}
@@ -686,6 +762,55 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
 
         {/* COCKPIT MAIN CONTENT */}
         <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+          {/* Guest Free-Trial Banner OR Signed-In Trial / MT5 Cloud Status Banner */}
+          {!authToken ? (
+            <div className="rounded-2xl bg-gradient-to-r from-emerald-500/12 via-teal-500/10 to-emerald-500/5 border border-emerald-500/30 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="text-sm font-bold text-slate-900 dark:text-white">
+                  🎁 Start Your 7-Day Free Trial — No Payment or Credit Card Required
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                  Create a free email account to connect &amp; save your actual MT5 / MT4 Master &amp; Slave accounts in the cloud.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onOpenAuth('login')}
+                  className="cursor-pointer px-4 py-2 rounded-xl border border-slate-300 dark:border-white/15 text-xs font-bold hover:bg-white/10 transition"
+                >
+                  Login
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenAuth('register')}
+                  className="cursor-pointer px-4 py-2 rounded-xl bg-gradient-to-r from-[#34D399] to-[#10B981] text-slate-950 text-xs font-bold shadow-sm transition"
+                >
+                  Register Free (7 Days)
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-2xl bg-white dark:bg-[#131B29] border border-emerald-500/25 px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2.5">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="font-bold text-slate-900 dark:text-white">
+                  Signed in as {authUser?.email}
+                </span>
+                {authUser?.isTrial && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-bold">
+                    7-Day Free Trial • {authUser.trialDaysRemaining ?? 7} days remaining ($0 due)
+                  </span>
+                )}
+              </div>
+              <span className="text-slate-500 dark:text-slate-400 font-medium">
+                MT5 Cloud Bridge:{' '}
+                <strong className="text-emerald-600 dark:text-emerald-400">
+                  {mt5BridgeLive ? 'Live Broker Connected' : 'Cloud Ready (AES-256)'}
+                </strong>
+              </span>
+            </div>
+          )}
           {/* ==========================================================
               1. START TO COPY TRADES IN 3 MINUTES! (Onboarding Stepper)
              ========================================================== */}
@@ -1328,6 +1453,14 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                                   </span>
                                   <button
                                     type="button"
+                                    onClick={() => handleSyncAccount(m.id)}
+                                    className="cursor-pointer p-1 text-slate-400 hover:text-emerald-500 transition"
+                                    title="Sync live MT5/MT4 balance"
+                                  >
+                                    <RefreshCw className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
                                     onClick={() => handleDeleteAccount(m.id)}
                                     className="cursor-pointer p-1 text-slate-400 hover:text-rose-500 transition"
                                     title="Remove account"
@@ -1683,6 +1816,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
       <AddAccountModal
         role={addModalRole}
         masters={masters}
+        authToken={authToken}
         onClose={() => setAddModalRole(null)}
         onAccountAdded={handleAccountAdded}
       />
@@ -1691,9 +1825,19 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
         open={settingsModalOpen}
         settings={copySettings}
         onClose={() => setSettingsModalOpen(false)}
-        onSave={(next) => {
+        onSave={async (next) => {
           setCopySettings(next);
           setSettingsConfigured(true);
+          if (authToken) {
+            await fetch('/api/cockpit/settings', {
+              method: 'PUT',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${authToken}`,
+              },
+              body: JSON.stringify(next),
+            }).catch(() => {});
+          }
           showToast(`Saved Copy Settings (${next.riskMode} • ${next.defaultMultiplier}x)`);
         }}
       />

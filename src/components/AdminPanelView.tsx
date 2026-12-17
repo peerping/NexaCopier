@@ -52,6 +52,7 @@ export interface SiteSettings {
   cloudStatusText: string;
   maintenanceMode: boolean;
   adminEmail: string;
+  metaApiToken?: string;
 }
 
 interface AdminUser {
@@ -1847,6 +1848,23 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-4 py-2.5 text-sm font-mono"
                   />
                 </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-1">
+                  MetaApi MT4 / MT5 Cloud Bridge Token (Enables Live Broker Login)
+                </label>
+                <input
+                  type="password"
+                  placeholder="Paste your MetaApi API Token (metaapi.cloud)"
+                  value={settingsDraft.metaApiToken || ''}
+                  onChange={(e) =>
+                    setSettingsDraft({ ...settingsDraft, metaApiToken: e.target.value })
+                  }
+                  className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-4 py-2.5 text-sm font-mono"
+                />
+                <p className="mt-1 text-[11px] text-slate-400">
+                  When set, users logging in real MT4/MT5 accounts in the Cockpit connect directly to their live broker servers via MetaApi Cloud.
+                </p>
               </div>
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button

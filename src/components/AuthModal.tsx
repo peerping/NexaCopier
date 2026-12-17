@@ -1,13 +1,27 @@
 import React, { useState } from 'react';
-import { X, Sparkles, Lock } from 'lucide-react';
+import { X, Sparkles, Lock, Loader2, ShieldCheck } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+
+export interface AuthUserProfile {
+  id: string;
+  name: string;
+  email: string;
+  plan: string;
+  billing: string;
+  status: string;
+  accountsLimit: number;
+  accountsUsed: number;
+  isTrial?: boolean;
+  trialDaysRemaining?: number;
+  trialEndsAt?: string;
+}
 
 interface AuthModalProps {
   mode: 'register' | 'login' | null;
   selectedPlan?: string | null;
   onClose: () => void;
   onSwitchMode: (mode: 'register' | 'login') => void;
-  onSuccess: (email: string) => void;
+  onSuccess: (token: string, user: AuthUserProfile) => void;
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
@@ -20,18 +34,54 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   if (!mode) return null;
 
   const isRegister = mode === 'register';
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) return;
-    onSuccess(email.trim());
-    setEmail('');
-    setPassword('');
-    setFullName('');
+    if (!email.trim() || !password) return;
+    setError(null);
+    setLoading(true);
+
+    try {
+      const endpoint = isRegister ? '/api/auth/register' : '/api/auth/login';
+      const payload = isRegister
+        ? {
+            name: fullName.trim() || email.split('@')[0],
+            email: email.trim(),
+            password,
+            plan: selectedPlan && selectedPlan !== '7-Day Free Trial' ? selectedPlan : 'Pro Trader',
+          }
+        : {
+            email: email.trim(),
+            password,
+          };
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+
+      if (!res.ok || !json.ok) {
+        setError(json.error || 'Authentication failed. Please try again.');
+        return;
+      }
+
+      setEmail('');
+      setPassword('');
+      setFullName('');
+      onSuccess(json.token, json.user);
+    } catch {
+      setError('Cannot reach NexaCopier Cloud Auth server. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -46,19 +96,30 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <X className="w-4 h-4" />
         </button>
 
-        <div className="mb-6">
+        <div className="mb-5">
           <BrandLogo size="sm" />
           <h3 className="mt-4 text-2xl font-extrabold tracking-tight">
             {isRegister ? 'Start Your 7-Day Free Trial' : 'Welcome Back to NexaCopier'}
           </h3>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {isRegister
-              ? selectedPlan
-                ? `Selected plan: ${selectedPlan} — full cloud access free for 7 days.`
-                : 'Connect MT4, MT5, cTrader, DXtrade, Tradovate & more in 60 seconds.'
-              : 'Sign in to access your Cloud Trade Copier Cockpit.'}
+              ? 'Full Cloud Cockpit & MT4/MT5 account login — free for 7 days, no credit card required.'
+              : 'Sign in with your email to access your Cloud Trade Copier Cockpit.'}
           </p>
+
+          {isRegister && (
+            <div className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+              <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+              <span>7 Days Free Trial • $0 Due Today • No Payment Needed</span>
+            </div>
+          )}
         </div>
+
+        {error && (
+          <div className="mb-4 rounded-xl bg-rose-500/12 border border-rose-500/30 px-4 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
+            {error}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {isRegister && (
@@ -86,7 +147,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="trader@nexacopier.com"
+              placeholder="you@example.com"
               className="w-full rounded-xl bg-slate-50 dark:bg-[#070A0F] border border-slate-200 dark:border-white/15 focus:border-emerald-500 focus:outline-none px-4 py-3 text-sm"
             />
           </div>
@@ -101,19 +162,25 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               minLength={6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
+              placeholder="Minimum 6 characters"
               className="w-full rounded-xl bg-slate-50 dark:bg-[#070A0F] border border-slate-200 dark:border-white/15 focus:border-emerald-500 focus:outline-none px-4 py-3 text-sm"
             />
           </div>
 
           <button
             type="submit"
-            className="cursor-pointer w-full inline-flex items-center justify-center gap-2 py-3.5 px-6 rounded-xl bg-gradient-to-r from-[#34D399] to-[#10B981] hover:from-[#6EE7B7] hover:to-[#10B981] text-slate-950 font-bold text-sm shadow-[0_0_25px_rgba(16,185,129,0.35)] transition"
+            disabled={loading}
+            className="cursor-pointer w-full inline-flex items-center justify-center gap-2 py-3.5 px-6 rounded-xl bg-gradient-to-r from-[#34D399] to-[#10B981] hover:from-[#6EE7B7] hover:to-[#10B981] text-slate-950 font-bold text-sm shadow-[0_0_25px_rgba(16,185,129,0.35)] transition disabled:opacity-60"
           >
-            {isRegister ? (
+            {loading ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>{isRegister ? 'Activating 7-Day Free Trial...' : 'Signing In...'}</span>
+              </>
+            ) : isRegister ? (
               <>
                 <Sparkles className="w-4 h-4" />
-                <span>Create Free Account &amp; Launch Cockpit</span>
+                <span>Start Free Trial &amp; Open Cockpit</span>
               </>
             ) : (
               <>
@@ -130,7 +197,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               Already have an account?{' '}
               <button
                 type="button"
-                onClick={() => onSwitchMode('login')}
+                onClick={() => {
+                  setError(null);
+                  onSwitchMode('login');
+                }}
                 className="cursor-pointer text-emerald-600 dark:text-emerald-400 font-semibold hover:underline"
               >
                 Login
@@ -141,10 +211,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               New to NexaCopier?{' '}
               <button
                 type="button"
-                onClick={() => onSwitchMode('register')}
+                onClick={() => {
+                  setError(null);
+                  onSwitchMode('register');
+                }}
                 className="cursor-pointer text-emerald-600 dark:text-emerald-400 font-semibold hover:underline"
               >
-                Register for free (7-Day Trial)
+                Start 7-Day Free Trial (No Payment)
               </button>
             </>
           )}
