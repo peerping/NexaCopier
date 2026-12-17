@@ -82,51 +82,76 @@ export async function connectMtAccountCloud({
     };
   }
 
-  // Real MetaApi Cloud Provisioning
+  // Real MetaApi Cloud Provisioning (handles HTTP 202 async verification retries with same transaction-id)
   const txId = crypto.randomBytes(16).toString('hex');
-  const createRes = await fetch(`${PROVISIONING_BASE}/users/current/accounts`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'auth-token': token,
-      'transaction-id': txId,
-    },
-    body: JSON.stringify({
-      name: nickname || `Nexa ${role} ${loginId}`,
-      type: 'cloud-g2',
-      login: String(loginId).trim(),
-      password: String(password),
-      server: String(brokerServer).trim(),
-      platform: normalizedPlatform,
-      magic: 202600,
-      application: 'NexaCopier',
-      reliability: 'regular',
-    }),
+  const payload = JSON.stringify({
+    name: nickname || `Nexa ${role} ${loginId}`,
+    type: 'cloud-g2',
+    login: String(loginId).trim(),
+    password: String(password),
+    server: String(brokerServer).trim(),
+    platform: normalizedPlatform,
+    magic: 202600,
+    application: 'NexaCopier',
+    reliability: 'regular',
   });
 
-  const createJson = await createRes.json().catch(() => ({}));
-  if (!createRes.ok) {
+  let createRes = null;
+  let createJson = {};
+
+  for (let attempt = 0; attempt < 15; attempt++) {
+    createRes = await fetch(`${PROVISIONING_BASE}/users/current/accounts`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'auth-token': token,
+        'transaction-id': txId,
+      },
+      body: payload,
+    });
+
+    createJson = await createRes.json().catch(() => ({}));
+
+    if (createRes.status === 202) {
+      // MetaApi is still verifying credentials with the broker server; retry with same transaction-id
+      const retryAfterSec = Number(createRes.headers.get('retry-after')) || 3;
+      await sleep(Math.min(Math.max(retryAfterSec, 2), 6) * 1000);
+      continue;
+    }
+
+    break;
+  }
+
+  if (!createRes || createRes.status === 202) {
+    throw new Error(
+      'MetaApi is still connecting to your broker server. Please try clicking Connect again in 10 seconds.'
+    );
+  }
+
+  if (!createRes.ok || typeof createJson.id !== 'string') {
     throw new Error(
       createJson.message ||
         createJson.error ||
-        `MT5 Cloud Bridge rejected login (HTTP ${createRes.status}). Please check Account Login, Password, and Broker Server.`
+        `MT5 Broker Login failed (HTTP ${createRes.status}). Please verify your Account Login, Password, and Broker Server (${brokerServer}).`
     );
   }
 
   const metaApiAccountId = createJson.id;
 
-  // Trigger cloud terminal deployment
-  await fetch(`${PROVISIONING_BASE}/users/current/accounts/${metaApiAccountId}/deploy`, {
-    method: 'POST',
-    headers: { 'auth-token': token },
-  }).catch(() => {});
+  // Trigger cloud terminal deployment if not already deployed
+  if (createJson.state !== 'DEPLOYED') {
+    await fetch(`${PROVISIONING_BASE}/users/current/accounts/${metaApiAccountId}/deploy`, {
+      method: 'POST',
+      headers: { 'auth-token': token },
+    }).catch(() => {});
+  }
 
-  // Poll briefly (up to 6s) for region & initial account info
+  // Poll briefly (up to 10s) for region & initial real broker account info
   let region = createJson.region || null;
   let info = null;
-  let connectionStatus = 'DEPLOYING';
+  let connectionStatus = createJson.connectionStatus || 'DEPLOYING';
 
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 5; attempt++) {
     await sleep(2000);
     const prov = await fetchAccountProvisionState(token, metaApiAccountId);
     if (prov?.region) region = prov.region;
@@ -173,6 +198,15 @@ export async function syncMtAccountLive({ metaApiToken, metaApiAccountId, metaAp
   const token = (metaApiToken || process.env.METAAPI_TOKEN || '').trim();
   if (!token || !metaApiAccountId) {
     return null;
+  }
+  if (typeof metaApiAccountId !== 'string' || metaApiAccountId.length < 16) {
+    return {
+      region: null,
+      state: 'INVALID_ID',
+      connectionStatus: 'Please remove and re-add this account to complete MetaApi broker verification',
+      info: null,
+      positions: [],
+    };
   }
 
   // Always resolve the exact MetaApi region & connection state from Provisioning API
