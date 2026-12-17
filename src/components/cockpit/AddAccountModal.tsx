@@ -32,6 +32,7 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
   onAccountAdded,
 }) => {
   const [platform, setPlatform] = useState(SUPPORTED_PLATFORMS[1].name); // MT5 default
+  const [connectionType, setConnectionType] = useState<'ea-bridge' | 'metaapi'>('ea-bridge');
   const [brokerServer, setBrokerServer] = useState('');
   const [serverSuggestions, setServerSuggestions] = useState<string[]>(
     BROKER_PRESETS['MetaTrader 5']
@@ -114,6 +115,7 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
           body: JSON.stringify({
             role,
             platform,
+            connectionType,
             brokerServer: brokerServer.trim(),
             loginId: loginId.trim(),
             password,
@@ -214,6 +216,38 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
               {errorMsg}
             </div>
           )}
+
+          {/* Connection Engine Mode Selector */}
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => setConnectionType('ea-bridge')}
+              className={`cursor-pointer rounded-xl p-3 text-left border transition ${
+                connectionType === 'ea-bridge'
+                  ? 'bg-emerald-500/12 border-emerald-500/60 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-slate-50 dark:bg-[#070A0F] border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              <div className="text-xs font-extrabold">⚡ Free EA Bridge ($0/mo)</div>
+              <div className="text-[11px] opacity-80 mt-0.5">
+                Instant MT4/MT5 live balance &amp; copy via NexaCopier EA
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setConnectionType('metaapi')}
+              className={`cursor-pointer rounded-xl p-3 text-left border transition ${
+                connectionType === 'metaapi'
+                  ? 'bg-emerald-500/12 border-emerald-500/60 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-slate-50 dark:bg-[#070A0F] border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              <div className="text-xs font-extrabold">☁️ MetaApi Cloud</div>
+              <div className="text-[11px] opacity-80 mt-0.5">
+                Zero-EA cloud terminal (requires funded MetaApi)
+              </div>
+            </button>
+          </div>
           {/* Row 1: Platform & Broker Server */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -290,16 +324,24 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
-                {isMaster ? 'Investor / Trader Password' : 'Trader Password'}{' '}
-                <span className="text-emerald-500">*</span>
+                {connectionType === 'ea-bridge'
+                  ? 'Password (Optional for EA Bridge)'
+                  : isMaster
+                  ? 'Investor / Trader Password'
+                  : 'Trader Password'}{' '}
+                {connectionType === 'metaapi' && <span className="text-emerald-500">*</span>}
               </label>
               <div className="relative">
                 <input
                   type={showPassword ? 'text' : 'password'}
-                  required
+                  required={connectionType === 'metaapi'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••••••"
+                  placeholder={
+                    connectionType === 'ea-bridge'
+                      ? 'Not required — EA runs in your MT5/MT4'
+                      : '••••••••••••'
+                  }
                   className="w-full rounded-xl bg-slate-50 dark:bg-[#070A0F] border border-slate-200 dark:border-white/15 focus:border-emerald-500 focus:outline-none pl-3.5 pr-10 py-2.5 text-sm"
                 />
                 <button

@@ -113,6 +113,7 @@ function loadDb() {
     const initial = {
       ...structuredClone(SEED_DATA),
       orders: [],
+      eaCommands: [],
       userCopySettings: {},
     };
     fs.writeFileSync(DB_PATH, JSON.stringify(initial, null, 2), 'utf8');
@@ -121,12 +122,14 @@ function loadDb() {
   try {
     const parsed = JSON.parse(fs.readFileSync(DB_PATH, 'utf8'));
     if (!Array.isArray(parsed.orders)) parsed.orders = [];
+    if (!Array.isArray(parsed.eaCommands)) parsed.eaCommands = [];
     if (!parsed.userCopySettings) parsed.userCopySettings = {};
     return parsed;
   } catch {
     return {
       ...structuredClone(SEED_DATA),
       orders: [],
+      eaCommands: [],
       userCopySettings: {},
     };
   }
@@ -276,6 +279,188 @@ const server = http.createServer(async (req, res) => {
     }
 
     // =================================================================
+    // FREE NEXACOPIER EA BRIDGE API (MT4 <-> MT4, MT5 <-> MT5, MT4 <-> MT5)
+    // =================================================================
+    if (pathname === '/api/ea/heartbeat' && method === 'POST') {
+      const body = await readBody(req);
+      const eaToken = String(body.eaToken || '').trim();
+      if (!eaToken) {
+        return sendJson(res, 400, { ok: false, error: 'Missing eaToken' });
+      }
+
+      const acc = db.accounts.find((a) => a.eaToken === eaToken);
+      if (!acc) {
+        return sendJson(res, 401, { ok: false, error: 'Invalid AccountToken' });
+      }
+
+      const incomingPositions = Array.isArray(body.positions) ? body.positions : [];
+      const prevPositions = Array.isArray(acc.livePositions) ? acc.livePositions : [];
+      const hadInitialSync = Boolean(acc.lastHeartbeatAt);
+
+      acc.balance = Number(body.balance ?? acc.balance ?? 0);
+      acc.equity = Number(body.equity ?? acc.equity ?? 0);
+      acc.freeMargin = Number(body.freeMargin ?? acc.freeMargin ?? 0);
+      acc.currency = String(body.currency || acc.currency || 'USD');
+      acc.openTrades = Number(body.openTrades ?? incomingPositions.length);
+      if (body.server) acc.brokerServer = String(body.server);
+      if (body.loginId) acc.loginId = String(body.loginId);
+      acc.status = acc.enabled ? 'Connected' : 'Inactive';
+      acc.lastHeartbeatAt = new Date().toISOString();
+      acc.lastSyncNote = `EA Bridge live (${acc.platform}) • ${new Date().toISOString().slice(11, 19)} UTC`;
+
+      // Master -> Slave real-time trade diff & signal fan-out
+      if (acc.role === 'Master' && acc.enabled && hadInitialSync) {
+        const prevTickets = new Set(prevPositions.map((p) => String(p.ticket)));
+        const currTickets = new Set(incomingPositions.map((p) => String(p.ticket)));
+
+        const owner = db.users.find(
+          (u) => u.email.toLowerCase() === acc.ownerEmail.toLowerCase()
+        );
+        const settings = (owner && db.userCopySettings[owner.id]) || DEFAULT_COPY_SETTINGS;
+        const activeSlaves = db.accounts.filter(
+          (s) =>
+            s.role === 'Slave' &&
+            s.enabled &&
+            s.ownerEmail.toLowerCase() === acc.ownerEmail.toLowerCase() &&
+            (!s.masterId || s.masterId === acc.id)
+        );
+
+        // 1. Newly opened Master positions -> queue OPEN commands for Slaves
+        for (const pos of incomingPositions) {
+          if (!prevTickets.has(String(pos.ticket))) {
+            const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 19);
+            db.orders.unshift({
+              id: `ord-m-${Date.now()}-${pos.ticket}`,
+              ownerEmail: acc.ownerEmail,
+              dateTime: nowStr,
+              role: 'Master',
+              accountName: acc.nickname,
+              masterAccount: acc.loginId,
+              action: pos.side === 'SELL' ? 'SELL' : 'BUY',
+              symbol: String(pos.symbol),
+              amount: Number(pos.lots || 0.01),
+              notionalUsd: Math.round(Number(pos.lots || 0.01) * 100000),
+              price: Number(pos.openPrice || 0),
+              sl: pos.sl ? Number(pos.sl) : null,
+              tp: pos.tp ? Number(pos.tp) : null,
+              pnlUsd: Number(pos.profit || 0),
+              latencyMs: 8,
+              status: 'Filled',
+            });
+
+            for (const slave of activeSlaves) {
+              const mult = Number(slave.multiplier || settings.defaultMultiplier || 1.0);
+              const scaledLots = Math.max(0.01, Number((Number(pos.lots || 0.01) * mult).toFixed(2)));
+              const slaveSide = settings.reverseCopy
+                ? pos.side === 'SELL'
+                  ? 'BUY'
+                  : 'SELL'
+                : pos.side === 'SELL'
+                ? 'SELL'
+                : 'BUY';
+              const mappedSymbol = `${pos.symbol}${settings.symbolSuffix || ''}`;
+              const cmdId = `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+              db.eaCommands.push({
+                id: cmdId,
+                slaveAccountId: slave.id,
+                ownerEmail: acc.ownerEmail,
+                type: 'OPEN',
+                symbol: mappedSymbol,
+                side: slaveSide,
+                lots: scaledLots,
+                sl: settings.copySlTp ? Number(pos.sl || 0) : 0,
+                tp: settings.copySlTp ? Number(pos.tp || 0) : 0,
+                status: 'PENDING',
+                createdAt: new Date().toISOString(),
+              });
+
+              db.orders.unshift({
+                id: `ord-s-${cmdId}`,
+                commandId: cmdId,
+                ownerEmail: acc.ownerEmail,
+                dateTime: nowStr,
+                role: 'Slave',
+                accountName: slave.nickname,
+                masterAccount: acc.loginId,
+                action: slaveSide,
+                symbol: mappedSymbol,
+                amount: scaledLots,
+                notionalUsd: Math.round(scaledLots * 100000),
+                price: Number(pos.openPrice || 0),
+                sl: settings.copySlTp && pos.sl ? Number(pos.sl) : null,
+                tp: settings.copySlTp && pos.tp ? Number(pos.tp) : null,
+                pnlUsd: 0,
+                latencyMs: 12,
+                status: 'Pending',
+              });
+            }
+          }
+        }
+
+        // 2. Closed Master positions -> queue CLOSE commands for Slaves
+        for (const oldPos of prevPositions) {
+          if (!currTickets.has(String(oldPos.ticket))) {
+            for (const slave of activeSlaves) {
+              const mappedSymbol = `${oldPos.symbol}${settings.symbolSuffix || ''}`;
+              db.eaCommands.push({
+                id: `cmd-close-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                slaveAccountId: slave.id,
+                ownerEmail: acc.ownerEmail,
+                type: 'CLOSE',
+                symbol: mappedSymbol,
+                side: oldPos.side === 'SELL' ? 'SELL' : 'BUY',
+                lots: 0,
+                sl: 0,
+                tp: 0,
+                status: 'PENDING',
+                createdAt: new Date().toISOString(),
+              });
+            }
+          }
+        }
+      }
+
+      acc.livePositions = incomingPositions;
+      // Trim orders log to last 200 entries
+      if (db.orders.length > 200) db.orders = db.orders.slice(0, 200);
+
+      // Collect pending commands if this is a Slave EA
+      const commands =
+        acc.role === 'Slave' && acc.enabled
+          ? db.eaCommands.filter((c) => c.slaveAccountId === acc.id && c.status === 'PENDING')
+          : [];
+
+      saveDb(db);
+      return sendJson(res, 200, {
+        ok: true,
+        role: acc.role,
+        accountId: acc.id,
+        commands,
+      });
+    }
+
+    if (pathname === '/api/ea/ack' && method === 'POST') {
+      const body = await readBody(req);
+      const eaToken = String(body.eaToken || '').trim();
+      const commandId = String(body.commandId || '').trim();
+      const acc = db.accounts.find((a) => a.eaToken === eaToken);
+      if (!acc) return sendJson(res, 401, { ok: false, error: 'Invalid AccountToken' });
+
+      const cmd = db.eaCommands.find((c) => c.id === commandId && c.slaveAccountId === acc.id);
+      if (cmd) {
+        cmd.status = body.ok ? 'DONE' : 'FAILED';
+        cmd.resultMessage = String(body.message || '');
+      }
+      const ord = db.orders.find((o) => o.commandId === commandId);
+      if (ord) {
+        ord.status = body.ok ? 'Filled' : 'Failed';
+      }
+      saveDb(db);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    // =================================================================
     // USER EMAIL AUTH + 7-DAY FREE TRIAL (NO PAYMENT REQUIRED)
     // =================================================================
     if (pathname === '/api/auth/register' && method === 'POST') {
@@ -395,9 +580,43 @@ const server = http.createServer(async (req, res) => {
       if (!user) {
         return sendJson(res, 401, { ok: false, error: 'Please sign in to access your Cloud Cockpit.' });
       }
-      const accounts = db.accounts
-        .filter((a) => a.ownerEmail.toLowerCase() === user.email.toLowerCase())
-        .map(({ encryptedPassword, ...safe }) => safe);
+      let mutated = false;
+      const userAccs = db.accounts.filter(
+        (a) => a.ownerEmail.toLowerCase() === user.email.toLowerCase()
+      );
+      for (const a of userAccs) {
+        if (!a.eaToken) {
+          a.eaToken = `nx_ea_${crypto.randomBytes(10).toString('hex')}`;
+          mutated = true;
+        }
+      }
+      if (mutated) saveDb(db);
+
+      const accounts = userAccs.map(({ encryptedPassword, ...safe }) => safe);
+      const positions = [];
+      for (const a of userAccs) {
+        if (Array.isArray(a.livePositions)) {
+          for (const p of a.livePositions) {
+            positions.push({
+              id: `${a.id}-${p.ticket}`,
+              accountId: a.id,
+              accountName: a.nickname,
+              platform: a.platform,
+              role: a.role,
+              symbol: String(p.symbol || ''),
+              side: p.side === 'SELL' ? 'SELL' : 'BUY',
+              lots: Number(p.lots || 0),
+              openPrice: Number(p.openPrice || 0),
+              currentPrice: Number(p.currentPrice || p.openPrice || 0),
+              sl: Number(p.sl || 0),
+              tp: Number(p.tp || 0),
+              pnlUsd: Number(p.profit || 0),
+              openedAt: 'Live EA',
+            });
+          }
+        }
+      }
+
       const orders = db.orders.filter(
         (o) => o.ownerEmail && o.ownerEmail.toLowerCase() === user.email.toLowerCase()
       );
@@ -407,6 +626,7 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         user: sanitizeUser(user),
         accounts,
+        positions,
         orders,
         copySettings,
         mt5BridgeConfigured: Boolean(metaApiToken),
@@ -443,17 +663,69 @@ const server = http.createServer(async (req, res) => {
       const brokerServer = String(body.brokerServer || '').trim();
       const loginId = String(body.loginId || '').trim();
       const password = String(body.password || '');
+      const connectionType = body.connectionType === 'metaapi' ? 'metaapi' : 'ea-bridge';
       const nickname =
         String(body.nickname || '').trim() || `${platform} ${role} #${loginId.slice(-4)}`;
 
-      if (!loginId || !brokerServer || !password) {
+      if (!loginId || !brokerServer) {
         return sendJson(res, 400, {
           ok: false,
-          error: 'Broker Server, Account Login, and Password are required.',
+          error: 'Broker Server and Account Login are required.',
         });
       }
 
-      // Connect via real MT5/MT4 Cloud Bridge (MetaApi when token is configured, or Cloud Sandbox)
+      const eaToken = `nx_ea_${crypto.randomBytes(10).toString('hex')}`;
+
+      if (connectionType === 'ea-bridge') {
+        const newAcc = {
+          id: `${role.toLowerCase()}-${Date.now()}`,
+          ownerEmail: user.email,
+          nickname,
+          role,
+          platform,
+          brokerServer,
+          loginId,
+          eaToken,
+          encryptedPassword: password ? encryptSecret(password) : '',
+          currency: body.currency || 'USD',
+          balance: 0,
+          credit: 0,
+          equity: 0,
+          freeMargin: 0,
+          openTrades: 0,
+          livePositions: [],
+          template: role === 'Master' ? undefined : body.template || '1.0x Lot Multiplier',
+          multiplier: role === 'Master' ? undefined : Number(body.multiplier) || 1.0,
+          masterId: role === 'Master' ? undefined : body.masterId || undefined,
+          plan: user.status === 'Trial' ? '7-Day Free Trial' : user.plan,
+          enabled: true,
+          status: 'Connecting',
+          latencyMs: 9,
+          connectionMode: 'free-ea-bridge',
+          lastSyncNote: 'Paste EA Token into NexaCopierBridge EA in MT4/MT5 to stream live balance',
+          createdAt: new Date().toISOString(),
+        };
+
+        db.accounts.unshift(newAcc);
+        user.accountsUsed = userAccounts.length + 1;
+        saveDb(db);
+
+        const { encryptedPassword, ...safeAcc } = newAcc;
+        return sendJson(res, 201, {
+          ok: true,
+          account: safeAcc,
+          note: `Account ready! Copy your EA Token (${eaToken}) and attach NexaCopierBridge EA in MT5/MT4.`,
+        });
+      }
+
+      if (!password) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'Password is required for MetaApi Cloud Bridge mode.',
+        });
+      }
+
+      // Optional MetaApi Cloud Bridge mode
       const cloudConn = await connectMtAccountCloud({
         metaApiToken,
         nickname,
@@ -472,6 +744,7 @@ const server = http.createServer(async (req, res) => {
         platform,
         brokerServer,
         loginId,
+        eaToken,
         encryptedPassword: encryptSecret(password),
         currency: body.currency || cloudConn.currency || 'USD',
         balance: cloudConn.balance,

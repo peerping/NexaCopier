@@ -25,6 +25,7 @@ import {
   Briefcase,
   FolderOpen,
   FolderCheck,
+  KeyRound,
 } from 'lucide-react';
 import {
   AccountRole,
@@ -453,11 +454,9 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
     });
   }, [slaves, slavesSearch, slavesStatusFilter]);
 
-  // Auto-poll /api/cockpit every 4 seconds whenever any account is in 'Connecting' state
+  // Auto-poll /api/cockpit every 4 seconds when signed in so live EA Bridge balances & positions update automatically
   useEffect(() => {
     if (!authToken) return;
-    const hasConnecting = accounts.some((a) => a.status === 'Connecting');
-    if (!hasConnecting) return;
 
     const interval = setInterval(() => {
       fetch('/api/cockpit', {
@@ -465,15 +464,27 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
       })
         .then((res) => (res.ok ? res.json() : null))
         .then((json) => {
-          if (json?.ok && Array.isArray(json.accounts)) {
-            setAccounts(json.accounts);
+          if (json?.ok) {
+            if (Array.isArray(json.accounts)) setAccounts(json.accounts);
+            if (Array.isArray(json.positions) && json.positions.length > 0) {
+              setPositions(json.positions);
+            }
+            if (Array.isArray(json.orders) && json.orders.length > 0) {
+              setOrders(json.orders);
+            }
           }
         })
         .catch(() => {});
     }, 4000);
 
     return () => clearInterval(interval);
-  }, [authToken, accounts]);
+  }, [authToken]);
+
+  const copyEaToken = (token?: string, label?: string) => {
+    if (!token) return;
+    navigator.clipboard?.writeText(token);
+    showToast(`Copied EA Token for ${label || 'account'}: ${token}`);
+  };
 
   // Actions
   const handleAccountAdded = (acc: CockpitAccount, note?: string) => {
@@ -1360,6 +1371,41 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
             )}
           </section>
 
+          {/* Free NexaCopier MT5 / MT4 EA Bridge Quick-Download Bar */}
+          <div className="rounded-2xl bg-white dark:bg-[#131B29] border border-emerald-500/25 px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-xs">
+            <div>
+              <div className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                ⚡ Free NexaCopier MT5 / MT4 EA Bridge ($0/month Forever)
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                1. Download EA &amp; compile in MetaEditor · 2. Add{' '}
+                <code className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-white/10 font-mono text-emerald-600 dark:text-emerald-300">
+                  https://nexacopier.com
+                </code>{' '}
+                in MT5/MT4 <strong>Tools → Options → Expert Advisors → Allow WebRequest</strong> · 3. Copy your account&apos;s{' '}
+                <strong>EA Token</strong> below &amp; attach to any chart.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <a
+                href="/ea/NexaCopierBridge.mq5"
+                download="NexaCopierBridge.mq5"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#34D399] to-[#10B981] text-slate-950 font-bold text-xs shadow-xs hover:opacity-95 transition"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download MT5 EA (.mq5)</span>
+              </a>
+              <a
+                href="/ea/NexaCopierBridge.mq4"
+                download="NexaCopierBridge.mq4"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-emerald-500/20 text-slate-800 dark:text-white font-bold text-xs border border-slate-200 dark:border-white/10 transition"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download MT4 EA (.mq4)</span>
+              </a>
+            </div>
+          </div>
+
           {/* ==========================================================
               4. MASTERS PANEL (with + Add Master Login button)
              ========================================================== */}
@@ -1542,6 +1588,17 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                               </td>
                               <td className="py-3.5 pl-3 text-right">
                                 <div className="inline-flex items-center gap-2">
+                                  {m.eaToken && (
+                                    <button
+                                      type="button"
+                                      onClick={() => copyEaToken(m.eaToken, m.nickname)}
+                                      className="cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 text-[10px] font-mono font-bold transition"
+                                      title={`Copy EA Token: ${m.eaToken}`}
+                                    >
+                                      <KeyRound className="w-3 h-3" />
+                                      <span>EA Token</span>
+                                    </button>
+                                  )}
                                   <span
                                     className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
                                       m.status === 'Connected'
@@ -1816,6 +1873,17 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                               </td>
                               <td className="py-3.5 pl-3 text-right">
                                 <div className="inline-flex items-center gap-2">
+                                  {s.eaToken && (
+                                    <button
+                                      type="button"
+                                      onClick={() => copyEaToken(s.eaToken, s.nickname)}
+                                      className="cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 text-[10px] font-mono font-bold transition"
+                                      title={`Copy EA Token: ${s.eaToken}`}
+                                    >
+                                      <KeyRound className="w-3 h-3" />
+                                      <span>EA Token</span>
+                                    </button>
+                                  )}
                                   <span
                                     className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
                                       s.status === 'Connected'

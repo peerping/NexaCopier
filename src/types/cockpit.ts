@@ -21,6 +21,8 @@ export interface CockpitAccount {
   enabled: boolean;
   status: AccountStatus;
   latencyMs: number;
+  eaToken?: string;
+  connectionMode?: string;
   lastSyncNote?: string;
 }
 
