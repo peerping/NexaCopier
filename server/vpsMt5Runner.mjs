@@ -4,7 +4,8 @@ import { spawn } from 'node:child_process';
 
 const MT5_BASE_DIR = process.env.NEXA_MT5_DIR || '/opt/nexacopier-mt5';
 const NODES_DIR = process.env.NEXA_NODES_DIR || '/var/www/nexacopier-nodes';
-const API_BASE_URL = process.env.NEXA_PUBLIC_URL || 'https://nexacopier.com';
+// Use direct localhost inside the VPS for 0.4ms latency and zero Wine TLS/CA issues
+const LOCAL_API_URL = `http://127.0.0.1:${process.env.PORT || 4000}`;
 
 const runningProcs = new Map();
 
@@ -24,8 +25,6 @@ function writeUtf16LeIni(filePath, lines) {
 
 /**
  * Starts an isolated headless MT5 terminal instance on the VPS for a user's account.
- * Uses a zero-disk hardlink of terminal64.exe inside nodeDir so `/portable` gives each
- * account its own isolated Data Folder, and passes a Wine `Z:\...` Windows path to `/config:`.
  */
 export function startVpsMt5Node({ accountId, loginId, password, brokerServer, eaToken }) {
   if (!isVpsMt5EngineReady()) {
@@ -45,7 +44,7 @@ export function startVpsMt5Node({ accountId, loginId, password, brokerServer, ea
   fs.mkdirSync(expertsDir, { recursive: true });
   fs.mkdirSync(presetsDir, { recursive: true });
 
-  // Hardlink terminal64.exe into nodeDir (0 extra bytes!) so /portable uses nodeDir as Data Folder
+  // Hardlink terminal64.exe into nodeDir (0 extra bytes) so /portable uses nodeDir as Data Folder
   const baseExe = path.join(MT5_BASE_DIR, 'terminal64.exe');
   const nodeExe = path.join(nodeDir, 'terminal64.exe');
   if (!fs.existsSync(nodeExe)) {
@@ -56,6 +55,13 @@ export function startVpsMt5Node({ accountId, loginId, password, brokerServer, ea
     }
   }
 
+  // Copy broker servers.dat from base MT5 Config if present (for OctaFX-Demo, etc.)
+  const baseServersDat = path.join(MT5_BASE_DIR, 'Config', 'servers.dat');
+  const nodeServersDat = path.join(configDir, 'servers.dat');
+  if (fs.existsSync(baseServersDat) && !fs.existsSync(nodeServersDat)) {
+    fs.copyFileSync(baseServersDat, nodeServersDat);
+  }
+
   // Copy compiled NexaCopierBridge.ex5 into this node's MQL5/Experts/
   const baseEx5 = path.join(MT5_BASE_DIR, 'MQL5', 'Experts', 'NexaCopierBridge.ex5');
   const nodeEx5 = path.join(expertsDir, 'NexaCopierBridge.ex5');
@@ -63,19 +69,18 @@ export function startVpsMt5Node({ accountId, loginId, password, brokerServer, ea
     fs.copyFileSync(baseEx5, nodeEx5);
   }
 
-  // Write EA preset file with this account's unique token (UTF-16LE for MT5)
+  // Write EA preset file with localhost API URL + unique account token (UTF-16LE for MT5)
   const presetPath = path.join(presetsDir, 'nexa.set');
   writeUtf16LeIni(presetPath, [
-    `ApiBaseUrl=${API_BASE_URL}`,
+    `ApiBaseUrl=${LOCAL_API_URL}`,
     `AccountToken=${eaToken}`,
     'SyncIntervalMs=1500',
     'MagicNumber=202600',
     'MaxDeviationPts=30',
   ]);
 
-  // Write Config/common.ini so WebRequest to https://nexacopier.com is pre-authorized
-  const commonIni = path.join(configDir, 'common.ini');
-  writeUtf16LeIni(commonIni, [
+  // Write Config/common.ini and Config/terminal.ini so WebRequest to localhost:4000 is pre-authorized
+  const iniLines = [
     '[Common]',
     `Login=${loginId}`,
     `Server=${brokerServer}`,
@@ -86,8 +91,10 @@ export function startVpsMt5Node({ accountId, loginId, password, brokerServer, ea
     'AllowLiveTrading=1',
     'AllowDllImport=0',
     'WebRequest=1',
-    `WebRequestUrl=${API_BASE_URL}`,
-  ]);
+    `WebRequestUrl=${LOCAL_API_URL}`,
+  ];
+  writeUtf16LeIni(path.join(configDir, 'common.ini'), iniLines);
+  writeUtf16LeIni(path.join(configDir, 'terminal.ini'), iniLines);
 
   // Write Config/startup.ini with auto-login + auto-start NexaCopierBridge EA
   const iniPath = path.join(configDir, 'startup.ini');
@@ -108,7 +115,7 @@ export function startVpsMt5Node({ accountId, loginId, password, brokerServer, ea
     'Account=0',
     'Profile=0',
     'WebRequest=1',
-    `WebRequestUrl=${API_BASE_URL}`,
+    `WebRequestUrl=${LOCAL_API_URL}`,
     '[StartUp]',
     'Expert=NexaCopierBridge',
     'ExpertParameters=nexa.set',
