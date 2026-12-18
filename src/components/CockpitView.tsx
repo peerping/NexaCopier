@@ -535,9 +535,16 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
             <button
               type="button"
               onClick={() => onBackHome()}
-              className="cursor-pointer lg:hidden shrink-0 focus:outline-none"
+              className="cursor-pointer lg:hidden shrink-0 focus:outline-none inline-flex items-center"
+              aria-label="NexaCopier Home"
             >
-              <BrandLogo size="sm" />
+              {/* Compact Hexagon N mark on narrow phones (< 440px) so header never overlaps */}
+              <span className="min-[440px]:hidden w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center font-brand font-extrabold text-emerald-600 dark:text-emerald-400 text-base">
+                N
+              </span>
+              <span className="hidden min-[440px]:inline-flex">
+                <BrandLogo size="sm" />
+              </span>
             </button>
             <h1 className="hidden lg:block text-base font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
               Cloud Cockpit
