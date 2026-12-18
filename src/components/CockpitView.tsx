@@ -7,7 +7,7 @@ import {
   CreditCard,
   Globe,
   PanelLeft,
-  Bell,
+  Menu,
   HelpCircle,
   RefreshCw,
   ChevronDown,
@@ -59,6 +59,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
   onLogout,
 }) => {
   const [sidebarExpanded, setSidebarExpanded] = useState(true);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(true);
 
   // Core Cockpit state (100% live from SQLite database)
@@ -272,12 +273,154 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
   const slavePositions = positions.filter((p) => p.role === 'Slave');
 
   return (
-    <div className="min-h-screen flex bg-[#F8FAFC] dark:bg-[#080D0F] text-slate-900 dark:text-slate-100 transition-colors">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip flex bg-[#F8FAFC] dark:bg-[#080D0F] text-slate-900 dark:text-slate-100 transition-colors">
       {/* =================================================================
-          LUXURY LEFT SIDEBAR (Clean, Spacious, Readable)
+          MOBILE / TABLET SLIDE-OVER NAVIGATION DRAWER (< lg)
+         ================================================================= */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative z-10 w-72 max-w-[84vw] bg-white dark:bg-[#0C1116] border-r border-slate-200 dark:border-white/10 h-full flex flex-col shadow-2xl">
+            <div className="h-16 flex items-center justify-between px-4 border-b border-slate-200/80 dark:border-white/8">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onBackHome();
+                }}
+                className="cursor-pointer focus:outline-none"
+              >
+                <BrandLogo size="sm" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close navigation menu"
+                className="cursor-pointer p-2 rounded-xl bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <nav className="flex-1 overflow-y-auto p-3 space-y-1.5">
+              {[
+                {
+                  icon: LayoutDashboard,
+                  label: 'Dashboard',
+                  active: true,
+                  onClick: () => {
+                    setMobileMenuOpen(false);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  },
+                },
+                {
+                  icon: Users,
+                  label: 'Masters',
+                  onClick: () => {
+                    setMobileMenuOpen(false);
+                    scrollToPanel('cockpit-masters');
+                  },
+                },
+                {
+                  icon: ShieldCheck,
+                  label: 'Slaves',
+                  onClick: () => {
+                    setMobileMenuOpen(false);
+                    scrollToPanel('cockpit-slaves');
+                  },
+                },
+                {
+                  icon: BarChart3,
+                  label: 'Copied Orders',
+                  onClick: () => {
+                    setMobileMenuOpen(false);
+                    scrollToPanel('cockpit-orders');
+                  },
+                },
+                {
+                  icon: Sliders,
+                  label: 'Copy Settings',
+                  onClick: () => {
+                    setMobileMenuOpen(false);
+                    setSettingsModalOpen(true);
+                  },
+                },
+                {
+                  icon: CreditCard,
+                  label: 'Plan & Trial',
+                  onClick: () => {
+                    setMobileMenuOpen(false);
+                    setTrialModalOpen(true);
+                  },
+                },
+                {
+                  icon: HelpCircle,
+                  label: 'Support',
+                  onClick: () => {
+                    setMobileMenuOpen(false);
+                    onBackHome('#contact');
+                  },
+                },
+                {
+                  icon: Globe,
+                  label: 'Main Website',
+                  onClick: () => {
+                    setMobileMenuOpen(false);
+                    onBackHome();
+                  },
+                },
+              ].map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={item.onClick}
+                  className={`cursor-pointer w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${
+                    item.active
+                      ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <item.icon className="w-[18px] h-[18px] shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              ))}
+            </nav>
+
+            <div className="p-3 border-t border-slate-200/80 dark:border-white/8 space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setAddModalRole('Master');
+                }}
+                className="cursor-pointer w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#34D399] to-[#10B981] text-slate-950 font-bold text-sm shadow-sm"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>Connect Account</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onLogout();
+                }}
+                className="cursor-pointer w-full py-2.5 px-3 rounded-xl border border-rose-500/30 text-rose-600 dark:text-rose-400 font-bold text-sm hover:bg-rose-500/10 transition"
+              >
+                Sign Out
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* =================================================================
+          LUXURY LEFT SIDEBAR (Desktop lg+)
          ================================================================= */}
       <aside
-        className={`hidden md:flex flex-col shrink-0 bg-white dark:bg-[#0C1116] border-r border-slate-200/80 dark:border-white/8 transition-all duration-200 sticky top-0 h-screen z-30 ${
+        className={`hidden lg:flex flex-col shrink-0 bg-white dark:bg-[#0C1116] border-r border-slate-200/80 dark:border-white/8 transition-all duration-200 sticky top-0 h-screen z-30 ${
           sidebarExpanded ? 'w-60' : 'w-[72px]'
         }`}
       >
@@ -368,56 +511,80 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
       {/* =================================================================
           MAIN COCKPIT WORKSPACE
          ================================================================= */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* TOP HEADER BAR */}
-        <header className="sticky top-0 z-20 h-16 bg-white/95 dark:bg-[#0C1116]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-white/8 px-4 sm:px-8 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+      <div className="flex-1 min-w-0 w-full flex flex-col">
+        {/* TOP HEADER BAR — Fully Responsive (320px → 1920px+) */}
+        <header className="sticky top-0 z-20 h-16 bg-white/95 dark:bg-[#0C1116]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-white/8 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-4">
+          {/* Left: Hamburger (< lg) + Logo (< lg) / Sidebar Toggle + Title (lg+) */}
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+              className="cursor-pointer lg:hidden w-9 h-9 shrink-0 rounded-xl inline-flex items-center justify-center bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200 transition"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
             <button
               type="button"
               onClick={() => setSidebarExpanded((v) => !v)}
-              className="cursor-pointer hidden md:inline-flex p-2 rounded-xl bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 transition"
+              className="cursor-pointer hidden lg:inline-flex p-2 rounded-xl bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 transition shrink-0"
               title="Toggle Sidebar"
             >
               <PanelLeft className="w-4 h-4" />
             </button>
-            <div className="md:hidden">
+            <button
+              type="button"
+              onClick={() => onBackHome()}
+              className="cursor-pointer lg:hidden shrink-0 focus:outline-none"
+            >
               <BrandLogo size="sm" />
-            </div>
-            <h1 className="hidden sm:block text-base font-extrabold tracking-tight text-slate-900 dark:text-white">
+            </button>
+            <h1 className="hidden lg:block text-base font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
               Cloud Cockpit
             </h1>
           </div>
 
-          {/* Right Utility Controls */}
-          <div className="flex items-center gap-2.5 sm:gap-3">
+          {/* Right Utility Controls — Never wraps, never overflows */}
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             {/* 7-Day Free Trial / Plan Details Button */}
             <button
               type="button"
               onClick={() => setTrialModalOpen(true)}
-              className="cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/18 border border-emerald-500/30 text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-300 transition"
+              className="cursor-pointer inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/18 border border-emerald-500/30 text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0 transition"
             >
-              <Sparkles className="w-4 h-4 text-emerald-500 shrink-0" />
-              <span>
+              <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-500 shrink-0" />
+              <span className="sm:hidden">
+                {authUser?.isTrial
+                  ? `${authUser.trialDaysRemaining ?? 7}d Trial`
+                  : authUser?.plan || 'Pro'}
+              </span>
+              <span className="hidden sm:inline">
                 {authUser?.isTrial
                   ? `7-Day Trial (${authUser.trialDaysRemaining ?? 7}d left)`
                   : authUser?.plan || 'Pro Plan'}
               </span>
             </button>
 
-            {/* Account Email Dropdown */}
-            <div className="relative">
+            {/* Account Email Dropdown (compact avatar pill on mobile, full email on md+) */}
+            <div className="relative shrink-0">
               <button
                 type="button"
                 onClick={() => setUserMenuOpen((v) => !v)}
-                className="cursor-pointer hidden sm:inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:border-emerald-500/40 transition"
+                aria-label="Account menu"
+                className="cursor-pointer inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 hover:border-emerald-500/40 whitespace-nowrap transition"
               >
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                <span className="max-w-[180px] truncate">{userEmail || 'Account'}</span>
-                <ChevronDown className="w-4 h-4 text-slate-400" />
+                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                <span className="md:hidden font-bold uppercase">
+                  {(authUser?.name || userEmail || 'U').slice(0, 1)}
+                </span>
+                <span className="hidden md:inline max-w-[140px] xl:max-w-[190px] truncate">
+                  {userEmail || 'Account'}
+                </span>
+                <ChevronDown className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400 shrink-0" />
               </button>
 
               {userMenuOpen && (
-                <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-white dark:bg-[#111822] border border-slate-200 dark:border-white/12 shadow-2xl p-2 z-50 text-sm">
+                <div className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-white dark:bg-[#111822] border border-slate-200 dark:border-white/12 shadow-2xl p-2 z-50 text-sm">
                   <div className="px-3.5 py-2.5 border-b border-slate-100 dark:border-white/8">
                     <div className="font-bold text-slate-900 dark:text-white truncate">
                       {authUser?.name || 'NexaCopier Trader'}
@@ -464,7 +631,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
               type="button"
               onClick={onToggleTheme}
               aria-label="Toggle Light/Dark Mode"
-              className="cursor-pointer w-10 h-10 rounded-xl flex items-center justify-center bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:border-emerald-500/40 text-lg transition"
+              className="cursor-pointer w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl flex items-center justify-center bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:border-emerald-500/40 text-base sm:text-lg transition"
               title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             >
               {theme === 'dark' ? '🌙' : '☀️'}
@@ -473,7 +640,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
             <button
               type="button"
               onClick={() => onBackHome('#contact')}
-              className="cursor-pointer hidden sm:inline-flex w-10 h-10 rounded-xl items-center justify-center bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:text-emerald-500 transition"
+              className="cursor-pointer hidden lg:inline-flex w-10 h-10 shrink-0 rounded-xl items-center justify-center bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:text-emerald-500 transition"
               title="Support"
             >
               <HelpCircle className="w-4 h-4" />
@@ -482,7 +649,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
             <button
               type="button"
               onClick={() => onBackHome()}
-              className="cursor-pointer px-4 py-2 rounded-xl bg-slate-900 dark:bg-white/10 hover:bg-emerald-500 hover:text-slate-950 text-white text-sm font-bold transition"
+              className="cursor-pointer hidden lg:inline-flex px-4 py-2 shrink-0 rounded-xl bg-slate-900 dark:bg-white/10 hover:bg-emerald-500 hover:text-slate-950 text-white text-sm font-bold transition"
             >
               Home
             </button>
@@ -491,19 +658,19 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
 
         {/* TOAST */}
         {toastMsg && (
-          <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-5 py-3.5 rounded-2xl bg-slate-900 dark:bg-emerald-500 text-white dark:text-slate-950 font-bold text-sm shadow-2xl border border-emerald-400/40">
+          <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:bottom-6 sm:right-6 z-50 flex items-center gap-2.5 px-4 sm:px-5 py-3.5 rounded-2xl bg-slate-900 dark:bg-emerald-500 text-white dark:text-slate-950 font-bold text-sm shadow-2xl border border-emerald-400/40">
             <Zap className="w-4 h-4 shrink-0" />
-            <span>{toastMsg}</span>
+            <span className="break-words">{toastMsg}</span>
           </div>
         )}
 
         {/* MAIN CONTENT CONTAINER */}
-        <main className="flex-1 max-w-[1380px] w-full mx-auto px-4 sm:px-8 py-8 space-y-8">
+        <main className="flex-1 max-w-[1380px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8">
           {/* ==========================================================
               1. PREMIUM QUICK-START ONBOARDING BAR
              ========================================================== */}
           {showOnboarding && (
-            <section className="rounded-3xl bg-white dark:bg-[#0D131A] border border-slate-200/80 dark:border-white/10 p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
+            <section className="rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0D131A] border border-slate-200/80 dark:border-white/10 p-4 sm:p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
               <div className="flex items-center justify-between gap-4 mb-5">
                 <div>
                   <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
@@ -593,9 +760,9 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
           {/* ==========================================================
               2. 4 EXECUTIVE KPI CARDS (Large, Crisp Typography)
              ========================================================== */}
-          <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+          <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-5">
             {/* KPI 1: Connected Accounts */}
-            <div className="rounded-3xl bg-white dark:bg-[#0D131A] border border-slate-200/80 dark:border-white/10 p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] flex flex-col justify-between">
+            <div className="rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0D131A] border border-slate-200/80 dark:border-white/10 p-4 sm:p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] flex flex-col justify-between">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">
                   Connected Accounts
@@ -619,7 +786,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
             </div>
 
             {/* KPI 2: Total Equity & Balance */}
-            <div className="rounded-3xl bg-white dark:bg-[#0D131A] border border-slate-200/80 dark:border-white/10 p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] flex flex-col justify-between">
+            <div className="rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0D131A] border border-slate-200/80 dark:border-white/10 p-4 sm:p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] flex flex-col justify-between">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">
                   Total Equity
@@ -629,7 +796,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                 </div>
               </div>
               <div className="mt-4">
-                <div className="text-3xl font-extrabold tracking-tight font-mono text-slate-900 dark:text-white">
+                <div className="text-2xl sm:text-3xl font-extrabold tracking-tight font-mono text-slate-900 dark:text-white">
                   ${formatMoney(kpis.totalEquity)}
                 </div>
                 <div className="mt-2 flex items-center justify-between text-xs">
@@ -649,7 +816,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
             </div>
 
             {/* KPI 3: Open Trades & Orders */}
-            <div className="rounded-3xl bg-white dark:bg-[#0D131A] border border-slate-200/80 dark:border-white/10 p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] flex flex-col justify-between">
+            <div className="rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0D131A] border border-slate-200/80 dark:border-white/10 p-4 sm:p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] flex flex-col justify-between">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">
                   Open Trades
@@ -672,7 +839,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
             <button
               type="button"
               onClick={() => setTrialModalOpen(true)}
-              className="cursor-pointer text-left rounded-3xl bg-gradient-to-br from-[#0B1416] to-[#081012] border border-emerald-500/35 p-6 text-white shadow-[0_12px_36px_rgba(16,185,129,0.12)] hover:border-emerald-400/60 transition flex flex-col justify-between"
+              className="cursor-pointer text-left rounded-2xl sm:rounded-3xl bg-gradient-to-br from-[#0B1416] to-[#081012] border border-emerald-500/35 p-4 sm:p-6 text-white shadow-[0_12px_36px_rgba(16,185,129,0.12)] hover:border-emerald-400/60 transition flex flex-col justify-between"
             >
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-emerald-300">
@@ -703,11 +870,11 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
              ========================================================== */}
           <section
             id="cockpit-masters"
-            className="rounded-3xl bg-white dark:bg-[#0D131A] border border-slate-200/80 dark:border-white/10 shadow-[0_8px_30px_rgba(15,23,42,0.04)] overflow-hidden"
+            className="rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0D131A] border border-slate-200/80 dark:border-white/10 shadow-[0_8px_30px_rgba(15,23,42,0.04)] overflow-hidden"
           >
-            <div className="px-6 py-5 border-b border-slate-200/70 dark:border-white/8 flex flex-wrap items-center justify-between gap-4">
+            <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-200/70 dark:border-white/8 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
               <div className="flex items-center gap-3">
-                <h2 className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
+                <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
                   Master Accounts
                 </h2>
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
@@ -715,21 +882,21 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                 </span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="relative">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
+                <div className="relative flex-1 sm:flex-initial">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={mastersSearch}
                     onChange={(e) => setMastersSearch(e.target.value)}
                     placeholder="Search master..."
-                    className="pl-9 pr-3.5 py-2 rounded-xl bg-slate-50 dark:bg-[#080C10] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 w-44 sm:w-56"
+                    className="pl-9 pr-3.5 py-2 rounded-xl bg-slate-50 dark:bg-[#080C10] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 w-full sm:w-52"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={() => setAddModalRole('Master')}
-                  className="cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#34D399] to-[#10B981] text-slate-950 font-bold text-sm shadow-sm hover:opacity-95 transition"
+                  className="cursor-pointer inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-[#34D399] to-[#10B981] text-slate-950 font-bold text-sm shadow-sm hover:opacity-95 whitespace-nowrap shrink-0 transition"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Add Master</span>
@@ -738,7 +905,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
             </div>
 
             {/* Sub-Tabs */}
-            <div className="px-6 pt-3 border-b border-slate-100 dark:border-white/6 flex items-center gap-6">
+            <div className="px-4 sm:px-6 pt-3 border-b border-slate-100 dark:border-white/6 flex items-center gap-5 sm:gap-6 overflow-x-auto">
               <button
                 type="button"
                 onClick={() => setMastersTab('accounts')}
@@ -939,11 +1106,11 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
              ========================================================== */}
           <section
             id="cockpit-slaves"
-            className="rounded-3xl bg-white dark:bg-[#0D131A] border border-slate-200/80 dark:border-white/10 shadow-[0_8px_30px_rgba(15,23,42,0.04)] overflow-hidden"
+            className="rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0D131A] border border-slate-200/80 dark:border-white/10 shadow-[0_8px_30px_rgba(15,23,42,0.04)] overflow-hidden"
           >
-            <div className="px-6 py-5 border-b border-slate-200/70 dark:border-white/8 flex flex-wrap items-center justify-between gap-4">
+            <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-200/70 dark:border-white/8 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
               <div className="flex items-center gap-3">
-                <h2 className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
+                <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
                   Slave Accounts
                 </h2>
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-500/12 text-sky-600 dark:text-sky-400">
@@ -951,21 +1118,21 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                 </span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="relative">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
+                <div className="relative flex-1 sm:flex-initial">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={slavesSearch}
                     onChange={(e) => setSlavesSearch(e.target.value)}
                     placeholder="Search slave..."
-                    className="pl-9 pr-3.5 py-2 rounded-xl bg-slate-50 dark:bg-[#080C10] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 w-44 sm:w-56"
+                    className="pl-9 pr-3.5 py-2 rounded-xl bg-slate-50 dark:bg-[#080C10] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 w-full sm:w-52"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={() => setAddModalRole('Slave')}
-                  className="cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#34D399] to-[#10B981] text-slate-950 font-bold text-sm shadow-sm hover:opacity-95 transition"
+                  className="cursor-pointer inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-[#34D399] to-[#10B981] text-slate-950 font-bold text-sm shadow-sm hover:opacity-95 whitespace-nowrap shrink-0 transition"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Add Slave</span>
@@ -973,7 +1140,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
               </div>
             </div>
 
-            <div className="px-6 pt-3 border-b border-slate-100 dark:border-white/6 flex items-center gap-6">
+            <div className="px-4 sm:px-6 pt-3 border-b border-slate-100 dark:border-white/6 flex items-center gap-5 sm:gap-6 overflow-x-auto">
               <button
                 type="button"
                 onClick={() => setSlavesTab('accounts')}
@@ -1159,11 +1326,11 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
              ========================================================== */}
           <section
             id="cockpit-orders"
-            className="rounded-3xl bg-white dark:bg-[#0D131A] border border-slate-200/80 dark:border-white/10 shadow-[0_8px_30px_rgba(15,23,42,0.04)] overflow-hidden"
+            className="rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0D131A] border border-slate-200/80 dark:border-white/10 shadow-[0_8px_30px_rgba(15,23,42,0.04)] overflow-hidden"
           >
-            <div className="px-6 py-5 border-b border-slate-200/70 dark:border-white/8 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <h2 className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
+            <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-200/70 dark:border-white/8 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+              <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+                <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
                   Last Copied Orders
                 </h2>
                 <div className="inline-flex rounded-xl bg-slate-100 dark:bg-white/5 p-1">
@@ -1184,15 +1351,15 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
-                <div className="relative">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
+                <div className="relative flex-1 sm:flex-initial">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={orderSearch}
                     onChange={(e) => setOrderSearch(e.target.value)}
                     placeholder="Filter symbol..."
-                    className="pl-9 pr-3.5 py-2 rounded-xl bg-slate-50 dark:bg-[#080C10] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 w-40 sm:w-52"
+                    className="pl-9 pr-3.5 py-2 rounded-xl bg-slate-50 dark:bg-[#080C10] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 w-full sm:w-48"
                   />
                 </div>
                 <button
@@ -1203,7 +1370,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                       filteredOrders as unknown as Record<string, unknown>[]
                     )
                   }
-                  className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:border-emerald-500/40 text-sm font-semibold transition"
+                  className="cursor-pointer inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:border-emerald-500/40 text-sm font-semibold whitespace-nowrap shrink-0 transition"
                 >
                   <Download className="w-4 h-4" />
                   <span>Export CSV</span>
@@ -1269,7 +1436,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
         </main>
 
         {/* CLEAN COCKPIT FOOTER */}
-        <footer className="px-8 py-4 border-t border-slate-200/80 dark:border-white/8 bg-white dark:bg-[#0C1116] flex items-center justify-between text-xs text-slate-500">
+        <footer className="px-4 sm:px-8 py-4 border-t border-slate-200/80 dark:border-white/8 bg-white dark:bg-[#0C1116] flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
           <div>© {new Date().getFullYear()} NexaCopier.com</div>
           <button
             type="button"
@@ -1283,8 +1450,8 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
 
       {/* 7-DAY FREE TRIAL & PLAN DETAILS MODAL */}
       {trialModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="relative w-full max-w-md rounded-3xl bg-white dark:bg-[#0C1017] border border-slate-200 dark:border-white/15 p-7 shadow-2xl text-slate-900 dark:text-white">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+          <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#0C1017] border border-slate-200 dark:border-white/15 p-5 sm:p-7 shadow-2xl text-slate-900 dark:text-white">
             <button
               type="button"
               onClick={() => setTrialModalOpen(false)}
