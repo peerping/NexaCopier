@@ -128,8 +128,13 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
   const masters = useMemo(() => accounts.filter((a) => a.role === 'Master'), [accounts]);
   const slaves = useMemo(() => accounts.filter((a) => a.role === 'Slave'), [accounts]);
 
+  const isAccountConnected = (status?: string) =>
+    !!status &&
+    status.toLowerCase().includes('connected') &&
+    !status.toLowerCase().includes('disconnected');
+
   const kpis = useMemo(() => {
-    const connected = accounts.filter((a) => a.status === 'Connected').length;
+    const connected = accounts.filter((a) => isAccountConnected(a.status)).length;
     const connecting = accounts.filter((a) => a.status === 'Connecting').length;
     const totalEquity = accounts.reduce((sum, a) => sum + (Number(a.equity) || 0), 0);
     const totalBalance = accounts.reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
@@ -718,7 +723,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                     value={mastersSearch}
                     onChange={(e) => setMastersSearch(e.target.value)}
                     placeholder="Search master..."
-                    className="pl-9 pr-3.5 py-2 rounded-xl bg-slate-50 dark:bg-[#080C10] border border-slate-200 dark:border-white/10 text-sm focus:outline-none focus:border-emerald-500 w-44 sm:w-56"
+                    className="pl-9 pr-3.5 py-2 rounded-xl bg-slate-50 dark:bg-[#080C10] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 w-44 sm:w-56"
                   />
                 </div>
                 <button
@@ -798,7 +803,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                             <div className="text-xs font-mono text-slate-500 mt-0.5">
                               {m.loginId} · {m.brokerServer}
                             </div>
-                            {m.lastSyncNote && m.status !== 'Connected' && (
+                            {m.lastSyncNote && !isAccountConnected(m.status) && (
                               <div className="text-xs text-amber-500 mt-1">{m.lastSyncNote}</div>
                             )}
                           </td>
@@ -833,7 +838,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                             <div className="inline-flex items-center gap-2.5">
                               <span
                                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
-                                  m.status === 'Connected'
+                                  isAccountConnected(m.status)
                                     ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                                     : m.status === 'Connecting'
                                     ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
@@ -842,7 +847,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                               >
                                 <span
                                   className={`w-1.5 h-1.5 rounded-full ${
-                                    m.status === 'Connected'
+                                    isAccountConnected(m.status)
                                       ? 'bg-emerald-400'
                                       : m.status === 'Connecting'
                                       ? 'bg-sky-400 animate-ping'
@@ -954,7 +959,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                     value={slavesSearch}
                     onChange={(e) => setSlavesSearch(e.target.value)}
                     placeholder="Search slave..."
-                    className="pl-9 pr-3.5 py-2 rounded-xl bg-slate-50 dark:bg-[#080C10] border border-slate-200 dark:border-white/10 text-sm focus:outline-none focus:border-emerald-500 w-44 sm:w-56"
+                    className="pl-9 pr-3.5 py-2 rounded-xl bg-slate-50 dark:bg-[#080C10] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 w-44 sm:w-56"
                   />
                 </div>
                 <button
@@ -1187,7 +1192,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                     value={orderSearch}
                     onChange={(e) => setOrderSearch(e.target.value)}
                     placeholder="Filter symbol..."
-                    className="pl-9 pr-3.5 py-2 rounded-xl bg-slate-50 dark:bg-[#080C10] border border-slate-200 dark:border-white/10 text-sm focus:outline-none focus:border-emerald-500 w-40 sm:w-52"
+                    className="pl-9 pr-3.5 py-2 rounded-xl bg-slate-50 dark:bg-[#080C10] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 w-40 sm:w-52"
                   />
                 </div>
                 <button
