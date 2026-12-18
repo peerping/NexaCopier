@@ -21,6 +21,7 @@ interface AddAccountModalProps {
   authToken?: string | null;
   onClose: () => void;
   onAccountAdded: (account: CockpitAccount, note?: string) => void;
+  onUpgradePlan?: () => void;
 }
 
 interface BrokerServerItem {
@@ -147,6 +148,7 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
   authToken,
   onClose,
   onAccountAdded,
+  onUpgradePlan,
 }) => {
   const [platform, setPlatform] = useState('MetaTrader 5');
   const [brokerServer, setBrokerServer] = useState('');
@@ -167,6 +169,7 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
   const [linkedMasterId, setLinkedMasterId] = useState(masters[0]?.id || '');
   const [connecting, setConnecting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [upgradeRequired, setUpgradeRequired] = useState(false);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -320,6 +323,7 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
         const json = await res.json();
         if (!res.ok || !json.ok) {
           setErrorMsg(json.error || 'Failed to connect trading account.');
+          setUpgradeRequired(Boolean(json.upgradeRequired));
           setConnecting(false);
           return;
         }
@@ -403,8 +407,20 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
 
         <form onSubmit={handleSubmit} className="space-y-5">
           {errorMsg && (
-            <div className="rounded-xl bg-rose-500/12 border border-rose-500/30 px-4 py-3 text-xs sm:text-sm font-medium text-rose-600 dark:text-rose-300">
-              {errorMsg}
+            <div className="rounded-xl bg-rose-500/12 border border-rose-500/30 px-4 py-3 text-xs sm:text-sm font-medium text-rose-600 dark:text-rose-300 space-y-2.5">
+              <div>{errorMsg}</div>
+              {upgradeRequired && onUpgradePlan && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onUpgradePlan();
+                  }}
+                  className="cursor-pointer inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#34D399] to-[#10B981] text-slate-950 font-bold text-xs shadow-sm hover:opacity-95 transition"
+                >
+                  Upgrade Plan →
+                </button>
+              )}
             </div>
           )}
 

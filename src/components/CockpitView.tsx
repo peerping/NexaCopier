@@ -82,6 +82,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
   const [addModalRole, setAddModalRole] = useState<AccountRole | null>(null);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [trialModalOpen, setTrialModalOpen] = useState(false);
+  const [upgradePromptMsg, setUpgradePromptMsg] = useState<string | null>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
@@ -266,6 +267,37 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
     showToast(`Exported ${filename}`);
   };
 
+  const isTrialAccount = Boolean(authUser?.isTrial);
+  const maxAllowedSlots = isTrialAccount ? 2 : authUser?.accountsLimit || 15;
+
+  const requestAddAccount = (role: AccountRole) => {
+    if (isTrialAccount) {
+      if (role === 'Master' && masters.length >= 1) {
+        setUpgradePromptMsg(
+          'Your 7-Day Free Trial includes 1 Master + 1 Slave account (2 total). Upgrade your plan to connect more Master accounts.'
+        );
+        setTrialModalOpen(true);
+        return;
+      }
+      if (role === 'Slave' && slaves.length >= 1) {
+        setUpgradePromptMsg(
+          'Your 7-Day Free Trial includes 1 Master + 1 Slave account (2 total). Upgrade your plan to connect more Slave accounts.'
+        );
+        setTrialModalOpen(true);
+        return;
+      }
+    }
+    if (accounts.length >= maxAllowedSlots) {
+      setUpgradePromptMsg(
+        `You have reached your ${maxAllowedSlots}-account limit. Upgrade your plan to connect more accounts.`
+      );
+      setTrialModalOpen(true);
+      return;
+    }
+    setUpgradePromptMsg(null);
+    setAddModalRole(role);
+  };
+
   const selectNav = (nav: 'dashboard' | 'masters' | 'slaves' | 'orders') => {
     setActiveNav(nav);
     setMobileMenuOpen(false);
@@ -388,7 +420,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
-                  setAddModalRole('Master');
+                  requestAddAccount(masters.length === 0 ? 'Master' : 'Slave');
                 }}
                 className="cursor-pointer w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#34D399] to-[#10B981] text-slate-950 font-bold text-sm shadow-sm"
               >
@@ -496,7 +528,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
         <div className="p-3 border-t border-slate-200/80 dark:border-white/8">
           <button
             type="button"
-            onClick={() => setAddModalRole('Master')}
+            onClick={() => requestAddAccount(masters.length === 0 ? 'Master' : 'Slave')}
             className="cursor-pointer w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#34D399] to-[#10B981] text-slate-950 font-bold text-sm shadow-[0_6px_20px_rgba(16,185,129,0.28)] hover:opacity-95 transition"
           >
             <Plus className="w-4 h-4 shrink-0" />
@@ -728,14 +760,14 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                     title: 'Add Master Account',
                     desc: 'Connect your signal MT5/MT4 account',
                     done: masters.length > 0,
-                    action: () => setAddModalRole('Master'),
+                    action: () => requestAddAccount('Master'),
                   },
                   {
                     step: '02',
                     title: 'Add Slave Account',
                     desc: 'Attach receiver or prop firm accounts',
                     done: slaves.length > 0,
-                    action: () => setAddModalRole('Slave'),
+                    action: () => requestAddAccount('Slave'),
                   },
                   {
                     step: '03',
@@ -889,7 +921,8 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                 </div>
                 <div className="mt-2 text-xs text-slate-300 flex items-center justify-between">
                   <span>
-                    {accounts.length} / {authUser?.accountsLimit || 15} slots used
+                    {accounts.length} / {maxAllowedSlots} slots used
+                    {isTrialAccount ? ' (1M + 1S)' : ''}
                   </span>
                   <span className="text-emerald-400 font-bold">View details →</span>
                 </div>
@@ -929,7 +962,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setAddModalRole('Master')}
+                  onClick={() => requestAddAccount('Master')}
                   className="cursor-pointer inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-[#34D399] to-[#10B981] text-slate-950 font-bold text-sm shadow-sm hover:opacity-95 whitespace-nowrap shrink-0 transition"
                 >
                   <Plus className="w-4 h-4" />
@@ -1167,7 +1200,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setAddModalRole('Slave')}
+                  onClick={() => requestAddAccount('Slave')}
                   className="cursor-pointer inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-[#34D399] to-[#10B981] text-slate-950 font-bold text-sm shadow-sm hover:opacity-95 whitespace-nowrap shrink-0 transition"
                 >
                   <Plus className="w-4 h-4" />
@@ -1493,7 +1526,10 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
           <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#0C1017] border border-slate-200 dark:border-white/15 p-5 sm:p-7 shadow-2xl text-slate-900 dark:text-white">
             <button
               type="button"
-              onClick={() => setTrialModalOpen(false)}
+              onClick={() => {
+                setTrialModalOpen(false);
+                setUpgradePromptMsg(null);
+              }}
               aria-label="Close trial details"
               className="cursor-pointer absolute top-5 right-5 p-2 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 transition"
             >
@@ -1503,6 +1539,12 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
               🎁 {authUser?.isTrial ? '7-Day Free Trial Active' : 'Active Subscription'}
             </span>
+
+            {upgradePromptMsg && (
+              <div className="mt-4 rounded-2xl bg-amber-500/12 border border-amber-500/35 px-4 py-3 text-xs sm:text-sm font-semibold text-amber-700 dark:text-amber-300">
+                ⚡ {upgradePromptMsg}
+              </div>
+            )}
 
             <h3 className="mt-3 text-2xl font-extrabold tracking-tight">
               {authUser?.plan || 'Pro Trader'} Plan
@@ -1546,8 +1588,13 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                 <div>
                   <div className="text-xs text-slate-400">Account Slots</div>
                   <div className="font-bold mt-0.5 font-mono">
-                    {accounts.length} / {authUser?.accountsLimit || 15} used
+                    {accounts.length} / {maxAllowedSlots} used
                   </div>
+                  {isTrialAccount && (
+                    <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5">
+                      1 Master + 1 Slave max
+                    </div>
+                  )}
                 </div>
                 <div>
                   <div className="text-xs text-slate-400">Billing Status</div>
@@ -1592,6 +1639,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
         authToken={authToken}
         onClose={() => setAddModalRole(null)}
         onAccountAdded={handleAccountAdded}
+        onUpgradePlan={() => onBackHome('#pricing')}
       />
 
       <CopySettingsModal

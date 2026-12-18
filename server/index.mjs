@@ -106,11 +106,15 @@ function computeTrialInfo(user) {
   };
 }
 
+const TRIAL_ACCOUNTS_LIMIT = 2; // 1 Master + 1 Slave during 7-day free trial
+
 function sanitizeUser(user) {
   const { passwordHash, ...safe } = user;
+  const trialInfo = computeTrialInfo(user);
   return {
     ...safe,
-    ...computeTrialInfo(user),
+    ...trialInfo,
+    accountsLimit: trialInfo.isTrial ? TRIAL_ACCOUNTS_LIMIT : Number(safe.accountsLimit || 15),
   };
 }
 
@@ -487,7 +491,7 @@ const server = http.createServer(async (req, res) => {
         trialStartedAt: new Date(now).toISOString(),
         trialEndsAt,
         accountsUsed: 0,
-        accountsLimit: planLimits[selectedPlan] || 15,
+        accountsLimit: TRIAL_ACCOUNTS_LIMIT,
         joinedAt: new Date(now).toISOString().slice(0, 10),
         mrr: 0,
       };
@@ -564,7 +568,8 @@ const server = http.createServer(async (req, res) => {
       const planLimits = { Starter: 3, 'Pro Trader': 15, 'Prop Firm Scale': 50 };
       if (planLimits[nextPlan]) {
         user.plan = nextPlan;
-        user.accountsLimit = planLimits[nextPlan];
+        user.accountsLimit =
+          user.status === 'Trial' ? TRIAL_ACCOUNTS_LIMIT : planLimits[nextPlan];
         saveDb(db);
       }
       return sendJson(res, 200, {
@@ -648,18 +653,48 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
+      const body = await readBody(req);
+      const role = body.role === 'Master' ? 'Master' : 'Slave';
+
       const userAccounts = db.accounts.filter(
         (a) => a.ownerEmail.toLowerCase() === user.email.toLowerCase()
       );
-      if (userAccounts.length >= (user.accountsLimit || 15)) {
+      const effectiveLimit = trialInfo.isTrial
+        ? TRIAL_ACCOUNTS_LIMIT
+        : Number(user.accountsLimit || 15);
+
+      if (trialInfo.isTrial) {
+        const masterCount = userAccounts.filter((a) => a.role === 'Master').length;
+        const slaveCount = userAccounts.filter((a) => a.role === 'Slave').length;
+
+        if (role === 'Master' && masterCount >= 1) {
+          return sendJson(res, 403, {
+            ok: false,
+            upgradeRequired: true,
+            error:
+              '7-Day Free Trial allows 1 Master and 1 Slave account (2 total). Upgrade your plan to add more Master accounts.',
+          });
+        }
+        if (role === 'Slave' && slaveCount >= 1) {
+          return sendJson(res, 403, {
+            ok: false,
+            upgradeRequired: true,
+            error:
+              '7-Day Free Trial allows 1 Master and 1 Slave account (2 total). Upgrade your plan to add more Slave accounts.',
+          });
+        }
+      }
+
+      if (userAccounts.length >= effectiveLimit) {
         return sendJson(res, 403, {
           ok: false,
-          error: `Account limit reached (${user.accountsLimit} accounts on ${user.plan}).`,
+          upgradeRequired: true,
+          error: trialInfo.isTrial
+            ? '7-Day Free Trial limit reached (2 accounts: 1 Master + 1 Slave). Upgrade your plan to connect more accounts.'
+            : `Account limit reached (${effectiveLimit} accounts on ${user.plan}). Upgrade your plan to add more accounts.`,
         });
       }
 
-      const body = await readBody(req);
-      const role = body.role === 'Master' ? 'Master' : 'Slave';
       const platform = String(body.platform || 'MetaTrader 5');
       const brokerServer = String(body.brokerServer || '').trim();
       const loginId = String(body.loginId || '').trim();
