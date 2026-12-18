@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { POPULAR_MT5_BROKERS, POPULAR_MT4_BROKERS } from './brokerDirectory.mjs';
 
 const PROVISIONING_BASE = 'https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.ai';
 
@@ -385,44 +386,78 @@ const FALLBACK_SERVERS = {
 };
 
 /**
- * Search real MT4/MT5 broker server names via MetaApi Known MT Servers API.
+ * Search real MT4/MT5 broker server names across our 200+ popular broker directory
+ * merged with live MetaApi Known MT Servers global lookup.
  */
 export async function searchBrokerServers({ metaApiToken, platform = 'mt5', query = '' }) {
   const normPlatform = String(platform).toLowerCase().includes('4') ? 'mt4' : 'mt5';
   const q = String(query || '').trim();
+  const qLower = q.toLowerCase();
   const token = (metaApiToken || process.env.METAAPI_TOKEN || '').trim();
 
+  const directory = normPlatform === 'mt4' ? POPULAR_MT4_BROKERS : POPULAR_MT5_BROKERS;
+  const seen = new Set();
+  const results = [];
+
+  const addItem = (server, broker) => {
+    const key = String(server || '').trim().toLowerCase();
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    results.push({ server: String(server).trim(), broker: String(broker || '').trim() });
+  };
+
+  // 1. Instant local directory matches (matches server name OR broker name)
+  if (!q) {
+    for (const entry of directory) addItem(entry.server, entry.broker);
+  } else {
+    // Starts-with matches first
+    for (const entry of directory) {
+      if (
+        entry.server.toLowerCase().startsWith(qLower) ||
+        entry.broker.toLowerCase().startsWith(qLower)
+      ) {
+        addItem(entry.server, entry.broker);
+      }
+    }
+    // Contains matches next
+    for (const entry of directory) {
+      if (
+        entry.server.toLowerCase().includes(qLower) ||
+        entry.broker.toLowerCase().includes(qLower)
+      ) {
+        addItem(entry.server, entry.broker);
+      }
+    }
+  }
+
+  // 2. Live MetaApi Known MT Servers global lookup (covers thousands of regional brokers)
   if (token && q.length >= 2) {
     try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 3500);
       const res = await fetch(
         `${PROVISIONING_BASE}/known-mt-servers/${normPlatform}/search?query=${encodeURIComponent(q)}`,
-        { headers: { 'auth-token': token } }
+        { headers: { 'auth-token': token }, signal: controller.signal }
       );
+      clearTimeout(timeout);
       if (res.ok) {
         const json = await res.json();
-        // MetaApi returns { "Broker Name": ["Server1", "Server2", ...] }
-        const servers = [];
         if (json && typeof json === 'object') {
-          for (const list of Object.values(json)) {
+          for (const [brokerName, list] of Object.entries(json)) {
             if (Array.isArray(list)) {
               for (const srv of list) {
-                if (typeof srv === 'string' && !servers.includes(srv)) {
-                  servers.push(srv);
+                if (typeof srv === 'string') {
+                  addItem(srv, brokerName);
                 }
               }
             }
           }
         }
-        if (servers.length > 0) {
-          return servers.slice(0, 30);
-        }
       }
     } catch {
-      // Fall back to curated popular server list
+      // Directory results already populated
     }
   }
 
-  const base = FALLBACK_SERVERS[normPlatform] || FALLBACK_SERVERS.mt5;
-  if (!q) return base;
-  return base.filter((s) => s.toLowerCase().includes(q.toLowerCase()));
+  return results.slice(0, 60);
 }

@@ -248,12 +248,16 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    // Live MetaApi Broker Server Search (for MT4 / MT5 login autocomplete)
+    // Live Broker Server Search (200+ popular MT4/MT5 brokers + MetaApi global lookup)
     if (pathname === '/api/brokers/servers' && method === 'GET') {
       const platform = url.searchParams.get('platform') || 'mt5';
       const query = url.searchParams.get('query') || '';
-      const servers = await searchBrokerServers({ metaApiToken, platform, query });
-      return sendJson(res, 200, { ok: true, servers });
+      const items = await searchBrokerServers({ metaApiToken, platform, query });
+      return sendJson(res, 200, {
+        ok: true,
+        items,
+        servers: items.map((i) => i.server),
+      });
     }
 
     // =================================================================
@@ -674,7 +678,8 @@ const server = http.createServer(async (req, res) => {
       const accountId = `${role.toLowerCase()}-${Date.now()}`;
 
       // Priority 1: Self-hosted Zero-EA Headless MT5 Cloud Engine on your own Hostinger VPS ($0/mo!)
-      if (isVpsMt5EngineReady()) {
+      const isMt5 = platform.toLowerCase().includes('5');
+      if (isMt5 && isVpsMt5EngineReady()) {
         const runner = startVpsMt5Node({
           accountId,
           loginId,
