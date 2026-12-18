@@ -60,6 +60,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
 }) => {
   const [sidebarExpanded, setSidebarExpanded] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [activeNav, setActiveNav] = useState<'dashboard' | 'masters' | 'slaves' | 'orders'>('dashboard');
   const [showOnboarding, setShowOnboarding] = useState(true);
 
   // Core Cockpit state (100% live from SQLite database)
@@ -265,8 +266,10 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
     showToast(`Exported ${filename}`);
   };
 
-  const scrollToPanel = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const selectNav = (nav: 'dashboard' | 'masters' | 'slaves' | 'orders') => {
+    setActiveNav(nav);
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const masterPositions = positions.filter((p) => p.role === 'Master');
@@ -310,35 +313,26 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                 {
                   icon: LayoutDashboard,
                   label: 'Dashboard',
-                  active: true,
-                  onClick: () => {
-                    setMobileMenuOpen(false);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  },
+                  active: activeNav === 'dashboard',
+                  onClick: () => selectNav('dashboard'),
                 },
                 {
                   icon: Users,
                   label: 'Masters',
-                  onClick: () => {
-                    setMobileMenuOpen(false);
-                    scrollToPanel('cockpit-masters');
-                  },
+                  active: activeNav === 'masters',
+                  onClick: () => selectNav('masters'),
                 },
                 {
                   icon: ShieldCheck,
                   label: 'Slaves',
-                  onClick: () => {
-                    setMobileMenuOpen(false);
-                    scrollToPanel('cockpit-slaves');
-                  },
+                  active: activeNav === 'slaves',
+                  onClick: () => selectNav('slaves'),
                 },
                 {
                   icon: BarChart3,
                   label: 'Copied Orders',
-                  onClick: () => {
-                    setMobileMenuOpen(false);
-                    scrollToPanel('cockpit-orders');
-                  },
+                  active: activeNav === 'orders',
+                  onClick: () => selectNav('orders'),
                 },
                 {
                   icon: Sliders,
@@ -445,23 +439,26 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
             {
               icon: LayoutDashboard,
               label: 'Dashboard',
-              active: true,
-              onClick: () => window.scrollTo({ top: 0, behavior: 'smooth' }),
+              active: activeNav === 'dashboard',
+              onClick: () => selectNav('dashboard'),
             },
             {
               icon: Users,
               label: 'Masters',
-              onClick: () => scrollToPanel('cockpit-masters'),
+              active: activeNav === 'masters',
+              onClick: () => selectNav('masters'),
             },
             {
               icon: ShieldCheck,
               label: 'Slaves',
-              onClick: () => scrollToPanel('cockpit-slaves'),
+              active: activeNav === 'slaves',
+              onClick: () => selectNav('slaves'),
             },
             {
               icon: BarChart3,
               label: 'Copied Orders',
-              onClick: () => scrollToPanel('cockpit-orders'),
+              active: activeNav === 'orders',
+              onClick: () => selectNav('orders'),
             },
             {
               icon: Sliders,
@@ -547,7 +544,13 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
               </span>
             </button>
             <h1 className="hidden lg:block text-base font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
-              Cloud Cockpit
+              {activeNav === 'masters'
+                ? 'Master Accounts'
+                : activeNav === 'slaves'
+                ? 'Slave Accounts'
+                : activeNav === 'orders'
+                ? 'Copied Orders'
+                : 'Cloud Cockpit'}
             </h1>
           </div>
 
@@ -673,10 +676,31 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
 
         {/* MAIN CONTENT CONTAINER */}
         <main className="flex-1 max-w-[1380px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8">
+          {activeNav !== 'dashboard' && (
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <button
+                  type="button"
+                  onClick={() => selectNav('dashboard')}
+                  className="cursor-pointer inline-flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline mb-1"
+                >
+                  ← Back to Dashboard Overview
+                </button>
+                <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+                  {activeNav === 'masters'
+                    ? 'Master Accounts'
+                    : activeNav === 'slaves'
+                    ? 'Slave Accounts'
+                    : 'Copied Orders'}
+                </h2>
+              </div>
+            </div>
+          )}
+
           {/* ==========================================================
               1. PREMIUM QUICK-START ONBOARDING BAR
              ========================================================== */}
-          {showOnboarding && (
+          {activeNav === 'dashboard' && showOnboarding && (
             <section className="rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0D131A] border border-slate-200/80 dark:border-white/10 p-4 sm:p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
               <div className="flex items-center justify-between gap-4 mb-5">
                 <div>
@@ -767,6 +791,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
           {/* ==========================================================
               2. 4 EXECUTIVE KPI CARDS (Large, Crisp Typography)
              ========================================================== */}
+          {activeNav === 'dashboard' && (
           <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-5">
             {/* KPI 1: Connected Accounts */}
             <div className="rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0D131A] border border-slate-200/80 dark:border-white/10 p-4 sm:p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] flex flex-col justify-between">
@@ -871,13 +896,15 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
               </div>
             </button>
           </section>
+          )}
 
           {/* ==========================================================
               3. MASTERS ACCOUNTS SECTION
              ========================================================== */}
+          {(activeNav === 'dashboard' || activeNav === 'masters') && (
           <section
             id="cockpit-masters"
-            className="rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0D131A] border border-slate-200/80 dark:border-white/10 shadow-[0_8px_30px_rgba(15,23,42,0.04)] overflow-hidden"
+            className="scroll-mt-20 rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0D131A] border border-slate-200/80 dark:border-white/10 shadow-[0_8px_30px_rgba(15,23,42,0.04)] overflow-hidden"
           >
             <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-200/70 dark:border-white/8 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
               <div className="flex items-center gap-3">
@@ -1107,13 +1134,15 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
               </div>
             )}
           </section>
+          )}
 
           {/* ==========================================================
               4. SLAVES ACCOUNTS SECTION
              ========================================================== */}
+          {(activeNav === 'dashboard' || activeNav === 'slaves') && (
           <section
             id="cockpit-slaves"
-            className="rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0D131A] border border-slate-200/80 dark:border-white/10 shadow-[0_8px_30px_rgba(15,23,42,0.04)] overflow-hidden"
+            className="scroll-mt-20 rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0D131A] border border-slate-200/80 dark:border-white/10 shadow-[0_8px_30px_rgba(15,23,42,0.04)] overflow-hidden"
           >
             <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-200/70 dark:border-white/8 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
               <div className="flex items-center gap-3">
@@ -1327,13 +1356,15 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
               </div>
             )}
           </section>
+          )}
 
           {/* ==========================================================
               5. LAST COPIED ORDERS SECTION
              ========================================================== */}
+          {(activeNav === 'dashboard' || activeNav === 'orders') && (
           <section
             id="cockpit-orders"
-            className="rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0D131A] border border-slate-200/80 dark:border-white/10 shadow-[0_8px_30px_rgba(15,23,42,0.04)] overflow-hidden"
+            className="scroll-mt-20 rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0D131A] border border-slate-200/80 dark:border-white/10 shadow-[0_8px_30px_rgba(15,23,42,0.04)] overflow-hidden"
           >
             <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-200/70 dark:border-white/8 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
               <div className="flex flex-wrap items-center gap-3 sm:gap-4">
@@ -1440,6 +1471,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
               </table>
             </div>
           </section>
+          )}
         </main>
 
         {/* CLEAN COCKPIT FOOTER */}
