@@ -550,6 +550,25 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    if (pathname === '/api/auth/plan' && method === 'POST') {
+      const user = getAuthenticatedUser(req, db);
+      if (!user) {
+        return sendJson(res, 401, { ok: false, error: 'Not authenticated' });
+      }
+      const body = await readBody(req);
+      const nextPlan = String(body.plan || 'Pro Trader');
+      const planLimits = { Starter: 3, 'Pro Trader': 15, 'Prop Firm Scale': 50 };
+      if (planLimits[nextPlan]) {
+        user.plan = nextPlan;
+        user.accountsLimit = planLimits[nextPlan];
+        saveDb(db);
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        user: sanitizeUser(user),
+      });
+    }
+
     // =================================================================
     // AUTHENTICATED USER COCKPIT + REAL MT5 CLOUD CONNECTOR APIs
     // =================================================================

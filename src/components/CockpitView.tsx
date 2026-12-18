@@ -277,9 +277,11 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
   });
   const [settingsConfigured, setSettingsConfigured] = useState(true);
 
-  // Modals
+  // Modals & Popovers
   const [addModalRole, setAddModalRole] = useState<AccountRole | null>(null);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [trialModalOpen, setTrialModalOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   // Panel tabs & search filters
@@ -737,37 +739,77 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
             <div className="md:hidden">
               <BrandLogo size="sm" />
             </div>
-            <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-full">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              LD4 Cloud Engine Online • 11ms
-            </span>
           </div>
 
-          {/* Right Utility Controls (matching screenshot top bar + theme toggle) */}
+          {/* Right Utility Controls */}
           <div className="flex items-center gap-2 sm:gap-2.5">
-            {/* Account Email Pill */}
-            <button
-              type="button"
-              onClick={() => (userEmail ? onLogout() : onOpenAuth('login'))}
-              title={userEmail ? 'Click to sign out' : 'Sign in to sync your cockpit'}
-              className="cursor-pointer hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/10 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-emerald-500/40 transition"
-            >
-              <span className="w-2 h-2 rounded-full bg-emerald-400" />
-              <span className="max-w-[160px] truncate">
-                {userEmail || 'trader@nexacopier.com'}
-              </span>
-            </button>
+            {/* Account Email Dropdown (clicking opens profile menu, does NOT accidentally log out) */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setUserMenuOpen((v) => !v)}
+                className="cursor-pointer hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/10 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-emerald-500/40 transition"
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                <span className="max-w-[160px] truncate">
+                  {userEmail || 'Account'}
+                </span>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              </button>
 
-            {/* Plan / 7-Day Free Trial Slot Badge */}
+              {userMenuOpen && (
+                <div className="absolute right-0 mt-2 w-60 rounded-2xl bg-white dark:bg-[#131B29] border border-slate-200 dark:border-white/12 shadow-2xl p-2 z-50 text-xs">
+                  <div className="px-3 py-2 border-b border-slate-100 dark:border-white/8">
+                    <div className="font-bold text-slate-900 dark:text-white truncate">
+                      {authUser?.name || 'NexaCopier Trader'}
+                    </div>
+                    <div className="text-[11px] text-slate-500 truncate">{userEmail}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      setTrialModalOpen(true);
+                    }}
+                    className="cursor-pointer w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/5 font-semibold text-slate-700 dark:text-slate-200 mt-1"
+                  >
+                    🎁 Plan &amp; Free Trial Status
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      setSettingsModalOpen(true);
+                    }}
+                    className="cursor-pointer w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/5 font-semibold text-slate-700 dark:text-slate-200"
+                  >
+                    ⚙️ Copy Settings
+                  </button>
+                  <div className="my-1 border-t border-slate-100 dark:border-white/8" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      onLogout();
+                    }}
+                    className="cursor-pointer w-full text-left px-3 py-2 rounded-xl hover:bg-rose-500/10 font-bold text-rose-600 dark:text-rose-400"
+                  >
+                    Sign Out
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* 7-Day Free Trial / Plan Details Button (opens modal showing exact days remaining) */}
             <button
               type="button"
-              onClick={() => onBackHome('#pricing')}
-              className="cursor-pointer hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-emerald-500/40 transition"
+              onClick={() => setTrialModalOpen(true)}
+              className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 transition"
             >
               <ShoppingCart className="w-3.5 h-3.5 text-emerald-500" />
               <span>
                 {authUser?.isTrial
-                  ? `7-Day Free Trial (${authUser.trialDaysRemaining ?? 7}d left)`
+                  ? `7-Day Trial (${authUser.trialDaysRemaining ?? 7}d left)`
                   : authUser?.plan || 'Free Trial'}{' '}
                 • {accounts.length}/{authUser?.accountsLimit || 15}
               </span>
@@ -858,17 +900,22 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                   Signed in as {authUser?.email}
                 </span>
                 {authUser?.isTrial && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setTrialModalOpen(true)}
+                    className="cursor-pointer px-2.5 py-0.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-400 font-bold transition"
+                  >
                     7-Day Free Trial • {authUser.trialDaysRemaining ?? 7} days remaining ($0 due)
-                  </span>
+                  </button>
                 )}
               </div>
-              <span className="text-slate-500 dark:text-slate-400 font-medium">
-                MT5 Cloud Bridge:{' '}
-                <strong className="text-emerald-600 dark:text-emerald-400">
-                  {mt5BridgeLive ? 'Live Broker Connected' : 'Cloud Ready (AES-256)'}
-                </strong>
-              </span>
+              <button
+                type="button"
+                onClick={() => setTrialModalOpen(true)}
+                className="cursor-pointer text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+              >
+                View Trial &amp; Plan Details →
+              </button>
             </div>
           )}
           {/* ==========================================================
@@ -1884,6 +1931,105 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
           </div>
         </footer>
       </div>
+
+      {/* 7-DAY FREE TRIAL & PLAN DETAILS MODAL */}
+      {trialModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="relative w-full max-w-md rounded-3xl bg-white dark:bg-[#0C1017] border border-slate-200 dark:border-white/15 p-6 sm:p-7 shadow-2xl text-slate-900 dark:text-white">
+            <button
+              type="button"
+              onClick={() => setTrialModalOpen(false)}
+              aria-label="Close trial details"
+              className="cursor-pointer absolute top-5 right-5 p-2 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 transition"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+              🎁 {authUser?.isTrial ? '7-Day Free Trial Active' : 'Active Subscription'}
+            </span>
+
+            <h3 className="mt-3 text-xl font-extrabold tracking-tight">
+              {authUser?.plan || 'Pro Trader'} Plan
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              {authUser?.email}
+            </p>
+
+            {/* Days Remaining Highlight + Progress Bar */}
+            <div className="mt-5 rounded-2xl bg-slate-50 dark:bg-[#080C12] border border-slate-200 dark:border-white/10 p-4 space-y-3">
+              <div className="flex items-center justify-between text-sm">
+                <span className="font-semibold text-slate-600 dark:text-slate-300">
+                  Trial Days Remaining
+                </span>
+                <span className="text-lg font-extrabold text-emerald-600 dark:text-emerald-400">
+                  {authUser?.trialDaysRemaining ?? 7} / 7 days
+                </span>
+              </div>
+
+              <div className="w-full h-2.5 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#34D399] to-[#10B981] transition-all"
+                  style={{
+                    width: `${Math.min(100, Math.max(8, ((authUser?.trialDaysRemaining ?? 7) / 7) * 100))}%`,
+                  }}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 pt-2 text-xs">
+                <div>
+                  <div className="text-slate-400">Trial Ends On</div>
+                  <div className="font-bold mt-0.5">
+                    {authUser?.trialEndsAt
+                      ? new Date(authUser.trialEndsAt).toLocaleDateString('en-US', {
+                          month: 'short',
+                          day: 'numeric',
+                          year: 'numeric',
+                        })
+                      : '7 days from signup'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-slate-400">Account Slots</div>
+                  <div className="font-bold mt-0.5 font-mono">
+                    {accounts.length} / {authUser?.accountsLimit || 15} used
+                  </div>
+                </div>
+                <div>
+                  <div className="text-slate-400">Billing Status</div>
+                  <div className="font-bold mt-0.5 text-emerald-600 dark:text-emerald-400">
+                    $0.00 Due (No Card)
+                  </div>
+                </div>
+                <div>
+                  <div className="text-slate-400">Account Status</div>
+                  <div className="font-bold mt-0.5">{authUser?.status || 'Trial'}</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-5 flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setTrialModalOpen(false);
+                  onBackHome('#pricing');
+                }}
+                className="cursor-pointer flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#34D399] to-[#10B981] text-slate-950 font-bold text-xs"
+              >
+                Change / Upgrade Plan
+              </button>
+              <button
+                type="button"
+                onClick={() => setTrialModalOpen(false)}
+                className="cursor-pointer py-2.5 px-4 rounded-xl border border-slate-300 dark:border-white/15 font-semibold text-xs"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* MODALS: Login Master / Slave + Copy Settings */}
       <AddAccountModal

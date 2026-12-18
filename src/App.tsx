@@ -163,6 +163,33 @@ export function App() {
     setAuthMode(mode);
   };
 
+  const handleSelectPlanOrTrial = async (planName?: string) => {
+    // If user is ALREADY logged in, never show Login/Register popup a second time!
+    if (authToken && authUser) {
+      if (planName && planName !== '7-Day Free Trial') {
+        try {
+          const res = await fetch('/api/auth/plan', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${authToken}`,
+            },
+            body: JSON.stringify({ plan: planName }),
+          });
+          const json = await res.json();
+          if (json?.ok && json.user) {
+            setAuthUser(json.user);
+          }
+        } catch {
+          // Keep navigating to cockpit
+        }
+      }
+      navigatePath('/cockpit');
+      return;
+    }
+    handleOpenAuth('register', planName || '7-Day Free Trial');
+  };
+
   const handleAuthSuccess = (token: string, user: AuthUserProfile) => {
     localStorage.setItem('nexa_user_token', token);
     setAuthToken(token);
@@ -270,7 +297,7 @@ export function App() {
       {isHome && (
         <main>
           <HeroSection
-            onStartTrial={() => handleOpenAuth('register', '7-Day Free Trial')}
+            onStartTrial={() => handleSelectPlanOrTrial('7-Day Free Trial')}
             onExploreFeatures={() => navigatePath('/#how-to')}
           />
 
@@ -286,7 +313,7 @@ export function App() {
           <PricingSection
             plans={livePricing}
             faqs={livePricingFaqs}
-            onSelectPlan={(planName) => handleOpenAuth('register', planName)}
+            onSelectPlan={(planName) => handleSelectPlanOrTrial(planName)}
           />
 
           <HaveQuestionsSection faqs={liveGeneralFaqs} />
