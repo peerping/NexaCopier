@@ -36,19 +36,25 @@ export function App() {
   const [theme, setTheme] = useState<'dark' | 'light'>('light');
   const [currentPath, setCurrentPath] = useState<string>(() => getCleanPath());
   const [authMode, setAuthMode] = useState<'register' | 'login' | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(() =>
     localStorage.getItem('nexa_user_token')
   );
   const [authUser, setAuthUser] = useState<AuthUserProfile | null>(null);
+  const [authChecking, setAuthChecking] = useState<boolean>(() =>
+    Boolean(localStorage.getItem('nexa_user_token'))
+  );
   const userEmail = authUser?.email || null;
 
   // Hydrate authenticated user session on page reload
   useEffect(() => {
     if (!authToken) {
       setAuthUser(null);
+      setAuthChecking(false);
       return;
     }
+    setAuthChecking(true);
     fetch('/api/auth/me', {
       headers: { Authorization: `Bearer ${authToken}` },
     })
@@ -62,7 +68,8 @@ export function App() {
           setAuthUser(null);
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setAuthChecking(false));
   }, [authToken]);
 
   // Live CMS content hydrated from Backend API (/api/public/content)
@@ -109,6 +116,14 @@ export function App() {
   const navigatePath = (target: string) => {
     const [rawPath, hashPart] = target.split('#');
     const normalizedPath = rawPath === '' || rawPath === '/' ? '/' : rawPath.replace(/\/+$/, '');
+
+    // Strict Auth Gate: if visitor tries to open /cockpit while NOT logged in, show Login/Register popup instead!
+    if (normalizedPath === '/cockpit' && !authToken) {
+      setAuthNotice('Please register for a free 7-day trial or login first to access the Cloud Cockpit.');
+      setAuthMode('login');
+      return;
+    }
+
     const fullUrl = hashPart ? `${normalizedPath}#${hashPart}` : normalizedPath;
 
     if (window.location.pathname + window.location.hash !== fullUrl) {
@@ -142,8 +157,9 @@ export function App() {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
 
-  const handleOpenAuth = (mode: 'register' | 'login', planName?: string) => {
+  const handleOpenAuth = (mode: 'register' | 'login', planName?: string, notice?: string) => {
     setSelectedPlan(planName ?? null);
+    setAuthNotice(notice ?? null);
     setAuthMode(mode);
   };
 
@@ -152,15 +168,30 @@ export function App() {
     setAuthToken(token);
     setAuthUser(user);
     setAuthMode(null);
+    setAuthNotice(null);
     setSelectedPlan(null);
-    navigatePath('/cockpit');
+    window.history.pushState({}, '', '/cockpit');
+    setCurrentPath('/cockpit');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleLogout = () => {
     localStorage.removeItem('nexa_user_token');
     setAuthToken(null);
     setAuthUser(null);
+    if (currentPath === '/cockpit') {
+      window.history.pushState({}, '', '/');
+      setCurrentPath('/');
+    }
   };
+
+  // If user visits /cockpit directly in URL bar while not logged in, open login popup automatically
+  useEffect(() => {
+    if (currentPath === '/cockpit' && !authChecking && !authToken) {
+      setAuthNotice('Please register for a free 7-day trial or login first to access the Cloud Cockpit.');
+      setAuthMode('login');
+    }
+  }, [currentPath, authChecking, authToken]);
 
   // Resolve current route
   const slugCandidate = currentPath.replace(/^\//, '') as LegalSlug;
@@ -220,9 +251,11 @@ export function App() {
     ? 'legal'
     : 'home';
 
+  const isCockpitAuthed = isCockpit && Boolean(authToken && authUser);
+
   return (
     <div className="min-h-screen bg-white dark:bg-[#080d0f] text-slate-900 dark:text-white transition-colors">
-      {!isCockpit && !isAdmin && (
+      {!isCockpitAuthed && !isAdmin && (
         <Header
           theme={theme}
           onToggleTheme={handleToggleTheme}
@@ -262,7 +295,47 @@ export function App() {
         </main>
       )}
 
-      {isCockpit && (
+      {isCockpit && authChecking && (
+        <div className="min-h-screen flex flex-col items-center justify-center gap-3 pt-20">
+          <div className="w-8 h-8 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin" />
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Verifying your NexaCopier Cloud session...
+          </p>
+        </div>
+      )}
+
+      {isCockpit && !authChecking && !authUser && (
+        <div className="min-h-screen flex flex-col items-center justify-center px-4 pt-24 pb-20 text-center">
+          <div className="max-w-md rounded-3xl bg-white dark:bg-[#0C1017] border border-slate-200 dark:border-white/10 p-8 shadow-xl space-y-4">
+            <div className="text-3xl">🔐</div>
+            <h1 className="text-2xl font-extrabold tracking-tight">
+              Login Required for Cloud Cockpit
+            </h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              Sign in with your email or start your free 7-day trial ($0 due today) to connect your
+              MT4/MT5 Master &amp; Slave accounts.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => handleOpenAuth('register', '7-Day Free Trial')}
+                className="cursor-pointer flex-1 py-3 px-5 rounded-xl bg-gradient-to-r from-[#34D399] to-[#10B981] text-slate-950 font-bold text-sm"
+              >
+                ✨ Register Free (7 Days)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenAuth('login')}
+                className="cursor-pointer flex-1 py-3 px-5 rounded-xl border border-slate-300 dark:border-white/15 font-bold text-sm"
+              >
+                🔐 Login
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isCockpitAuthed && (
         <CockpitView
           theme={theme}
           onToggleTheme={handleToggleTheme}
@@ -296,7 +369,7 @@ export function App() {
         <LegalPageView slug={activeLegalSlug} onNavigatePath={navigatePath} />
       )}
 
-      {!isCockpit && !isAdmin && (
+      {!isCockpitAuthed && !isAdmin && (
         <Footer
           onNavigatePath={navigatePath}
           onOpenAuth={(mode) => handleOpenAuth(mode)}
@@ -306,7 +379,11 @@ export function App() {
       <AuthModal
         mode={authMode}
         selectedPlan={selectedPlan}
-        onClose={() => setAuthMode(null)}
+        notice={authNotice}
+        onClose={() => {
+          setAuthMode(null);
+          setAuthNotice(null);
+        }}
         onSwitchMode={(mode) => setAuthMode(mode)}
         onSuccess={handleAuthSuccess}
       />

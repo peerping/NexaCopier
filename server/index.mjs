@@ -1,10 +1,9 @@
 import http from 'node:http';
-import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { exec } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { SEED_DATA } from './seedData.mjs';
+import { loadDb, saveDb, getDbEngineName } from './db.mjs';
 import {
   encryptSecret,
   connectMtAccountCloud,
@@ -25,7 +24,6 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
-const DB_PATH = path.join(__dirname, 'data.json');
 const PORT = process.env.PORT || 4000;
 const GITHUB_WEBHOOK_SECRET = process.env.GITHUB_WEBHOOK_SECRET || '';
 const SESSION_SECRET = process.env.NEXA_SESSION_SECRET || 'nexacopier-jwt-hmac-secret-2026';
@@ -114,37 +112,6 @@ function sanitizeUser(user) {
     ...safe,
     ...computeTrialInfo(user),
   };
-}
-
-function loadDb() {
-  if (!fs.existsSync(DB_PATH)) {
-    const initial = {
-      ...structuredClone(SEED_DATA),
-      orders: [],
-      eaCommands: [],
-      userCopySettings: {},
-    };
-    fs.writeFileSync(DB_PATH, JSON.stringify(initial, null, 2), 'utf8');
-    return initial;
-  }
-  try {
-    const parsed = JSON.parse(fs.readFileSync(DB_PATH, 'utf8'));
-    if (!Array.isArray(parsed.orders)) parsed.orders = [];
-    if (!Array.isArray(parsed.eaCommands)) parsed.eaCommands = [];
-    if (!parsed.userCopySettings) parsed.userCopySettings = {};
-    return parsed;
-  } catch {
-    return {
-      ...structuredClone(SEED_DATA),
-      orders: [],
-      eaCommands: [],
-      userCopySettings: {},
-    };
-  }
-}
-
-function saveDb(db) {
-  fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2), 'utf8');
 }
 
 function sendJson(res, status, payload) {
@@ -273,6 +240,7 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         service: 'NexaCopier Backend API',
         port: PORT,
+        database: getDbEngineName(),
         vpsMt5Engine: isVpsMt5EngineReady() ? 'ready' : 'not-installed',
         activeVpsNodes: getActiveVpsNodesCount(),
         mt5CloudBridge: metaApiToken ? 'live-metaapi' : 'sandbox-ready',

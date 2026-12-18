@@ -261,10 +261,10 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
   const [mastersCollapsed, setMastersCollapsed] = useState(false);
   const [slavesCollapsed, setSlavesCollapsed] = useState(false);
 
-  // Core Cockpit state
-  const [accounts, setAccounts] = useState<CockpitAccount[]>(INITIAL_ACCOUNTS);
-  const [orders, setOrders] = useState<CopiedOrder[]>(INITIAL_ORDERS);
-  const [positions, setPositions] = useState<PositionRow[]>(INITIAL_POSITIONS);
+  // Core Cockpit state (100% loaded from SQLite database — zero fake placeholder rows!)
+  const [accounts, setAccounts] = useState<CockpitAccount[]>([]);
+  const [orders, setOrders] = useState<CopiedOrder[]>([]);
+  const [positions, setPositions] = useState<PositionRow[]>([]);
   const [copySettings, setCopySettings] = useState<CopySettingsConfig>({
     riskMode: 'Lot Multiplier',
     defaultMultiplier: 1.0,
@@ -301,57 +301,15 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
     setTimeout(() => setToastMsg(null), 3600);
   };
 
-  // Load persisted cloud accounts & copy settings when signed in, then auto-sync live MT5 balances
+  // Load persisted cloud accounts, orders, positions & copy settings from SQLite database
   useEffect(() => {
     if (!authToken) {
-      setAccounts(INITIAL_ACCOUNTS);
+      setAccounts([]);
+      setOrders([]);
+      setPositions([]);
       return;
     }
     let cancelled = false;
-
-    const syncLiveAccounts = async (list: CockpitAccount[]) => {
-      for (const acc of list) {
-        if (cancelled) return;
-        try {
-          const res = await fetch(`/api/cockpit/accounts/${acc.id}/sync`, {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${authToken}` },
-          });
-          const json = await res.json();
-          if (!cancelled && json?.ok && json.account) {
-            setAccounts((prev) =>
-              prev.map((a) => (a.id === acc.id ? json.account : a))
-            );
-            if (Array.isArray(json.positions) && json.positions.length > 0) {
-              setPositions((prev) => {
-                const others = prev.filter((p) => p.accountId !== acc.id);
-                const mapped: PositionRow[] = json.positions.map(
-                  (p: Record<string, unknown>, i: number) => ({
-                    id: String(p.id || `${acc.id}-pos-${i}`),
-                    accountId: acc.id,
-                    accountName: acc.nickname,
-                    platform: acc.platform,
-                    role: acc.role,
-                    symbol: String(p.symbol || 'UNKNOWN'),
-                    side: String(p.type || '').includes('SELL') ? 'SELL' : 'BUY',
-                    lots: Number(p.volume || 0),
-                    openPrice: Number(p.openPrice || 0),
-                    currentPrice: Number(p.currentPrice || p.openPrice || 0),
-                    sl: Number(p.stopLoss || 0),
-                    tp: Number(p.takeProfit || 0),
-                    pnlUsd: Number(p.profit || 0),
-                    openedAt: String(p.time || '').slice(11, 19) || 'Live',
-                  })
-                );
-                return [...mapped, ...others];
-              });
-            }
-          }
-        } catch {
-          // Ignore individual sync retry errors
-        }
-      }
-    };
 
     fetch('/api/cockpit', {
       headers: { Authorization: `Bearer ${authToken}` },
@@ -359,13 +317,11 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
         if (!cancelled && json?.ok) {
-          const loaded: CockpitAccount[] = Array.isArray(json.accounts) ? json.accounts : [];
-          setAccounts(loaded);
+          setAccounts(Array.isArray(json.accounts) ? json.accounts : []);
+          setOrders(Array.isArray(json.orders) ? json.orders : []);
+          setPositions(Array.isArray(json.positions) ? json.positions : []);
           if (json.copySettings) setCopySettings(json.copySettings);
           setMt5BridgeLive(Boolean(json.mt5BridgeConfigured));
-          if (loaded.length > 0) {
-            syncLiveAccounts(loaded);
-          }
         }
       })
       .catch(() => {});
@@ -385,7 +341,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
     const disconnected = accounts.filter((a) => a.status === 'Disconnected').length;
     const totalEquity = accounts.reduce((sum, a) => sum + a.equity, 0);
     const totalBalance = accounts.reduce((sum, a) => sum + a.balance, 0);
-    const monthlyPnl = totalEquity - totalBalance + 4820.4;
+    const monthlyPnl = totalEquity - totalBalance;
     const copiedToday = orders.filter((o) => o.status === 'Filled').length;
     const failedToday = orders.filter((o) => o.status === 'Failed').length;
     const openTrades = positions.filter((p) => !p.closed).length;

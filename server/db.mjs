@@ -1,0 +1,351 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { SEED_DATA } from './seedData.mjs';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const SQLITE_PATH = path.join(__dirname, 'nexacopier.db');
+const LEGACY_JSON_PATH = path.join(__dirname, 'data.json');
+
+let sqliteDb = null;
+let engineMode = 'json-fallback';
+
+// Attempt to load Node.js built-in SQLite (Node 22.5+ / Node 24)
+try {
+  const { DatabaseSync } = await import('node:sqlite');
+  sqliteDb = new DatabaseSync(SQLITE_PATH);
+  sqliteDb.exec('PRAGMA journal_mode = WAL;');
+  sqliteDb.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE,
+      passwordHash TEXT,
+      plan TEXT NOT NULL,
+      billing TEXT NOT NULL,
+      status TEXT NOT NULL,
+      paymentRequired INTEGER DEFAULT 0,
+      trialStartedAt TEXT,
+      trialEndsAt TEXT,
+      accountsUsed INTEGER DEFAULT 0,
+      accountsLimit INTEGER DEFAULT 15,
+      joinedAt TEXT,
+      mrr REAL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS accounts (
+      id TEXT PRIMARY KEY,
+      ownerEmail TEXT NOT NULL,
+      nickname TEXT NOT NULL,
+      role TEXT NOT NULL,
+      platform TEXT NOT NULL,
+      brokerServer TEXT NOT NULL,
+      loginId TEXT NOT NULL,
+      eaToken TEXT,
+      encryptedPassword TEXT,
+      currency TEXT DEFAULT 'USD',
+      balance REAL DEFAULT 0,
+      credit REAL DEFAULT 0,
+      equity REAL DEFAULT 0,
+      freeMargin REAL DEFAULT 0,
+      openTrades INTEGER DEFAULT 0,
+      livePositionsJson TEXT DEFAULT '[]',
+      template TEXT,
+      multiplier REAL,
+      masterId TEXT,
+      plan TEXT,
+      enabled INTEGER DEFAULT 1,
+      status TEXT DEFAULT 'Connecting',
+      latencyMs INTEGER DEFAULT 10,
+      connectionMode TEXT,
+      metaApiAccountId TEXT,
+      metaApiRegion TEXT,
+      lastHeartbeatAt TEXT,
+      lastSyncNote TEXT,
+      createdAt TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS orders (
+      id TEXT PRIMARY KEY,
+      commandId TEXT,
+      ownerEmail TEXT NOT NULL,
+      dateTime TEXT NOT NULL,
+      role TEXT NOT NULL,
+      accountName TEXT NOT NULL,
+      masterAccount TEXT,
+      action TEXT NOT NULL,
+      symbol TEXT NOT NULL,
+      amount REAL DEFAULT 0,
+      notionalUsd REAL DEFAULT 0,
+      price REAL DEFAULT 0,
+      sl REAL,
+      tp REAL,
+      pnlUsd REAL DEFAULT 0,
+      latencyMs INTEGER DEFAULT 10,
+      status TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS kv_store (
+      key TEXT PRIMARY KEY,
+      valueJson TEXT NOT NULL
+    );
+  `);
+  engineMode = 'sqlite';
+} catch (err) {
+  console.warn('[NexaCopier DB] node:sqlite unavailable, falling back to JSON store:', err?.message);
+}
+
+function getKv(key, fallback) {
+  if (!sqliteDb) return fallback;
+  const row = sqliteDb.prepare('SELECT valueJson FROM kv_store WHERE key = ?').get(key);
+  if (!row) return fallback;
+  try {
+    return JSON.parse(row.valueJson);
+  } catch {
+    return fallback;
+  }
+}
+
+function setKv(key, value) {
+  if (!sqliteDb) return;
+  sqliteDb
+    .prepare(
+      'INSERT INTO kv_store (key, valueJson) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET valueJson = excluded.valueJson'
+    )
+    .run(key, JSON.stringify(value));
+}
+
+function bootstrapIfEmpty() {
+  if (!sqliteDb) {
+    if (!fs.existsSync(LEGACY_JSON_PATH)) {
+      const initial = {
+        ...structuredClone(SEED_DATA),
+        orders: [],
+        eaCommands: [],
+        userCopySettings: {},
+      };
+      fs.writeFileSync(LEGACY_JSON_PATH, JSON.stringify(initial, null, 2), 'utf8');
+    }
+    return;
+  }
+
+  const userCount = sqliteDb.prepare('SELECT COUNT(*) AS c FROM users').get().c;
+  const hasSettings = sqliteDb.prepare("SELECT COUNT(*) AS c FROM kv_store WHERE key = 'settings'").get().c;
+
+  if (userCount === 0 && hasSettings === 0) {
+    // Migrate seamlessly from existing server/data.json if present, else use SEED_DATA
+    let source = {
+      ...structuredClone(SEED_DATA),
+      orders: [],
+      eaCommands: [],
+      userCopySettings: {},
+    };
+    if (fs.existsSync(LEGACY_JSON_PATH)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(LEGACY_JSON_PATH, 'utf8'));
+        source = { ...source, ...parsed };
+        console.log('[NexaCopier DB] Migrated existing server/data.json into SQLite (nexacopier.db)');
+      } catch {
+        // Use seed data
+      }
+    }
+    saveDb(source);
+  }
+}
+
+export function getDbEngineName() {
+  return engineMode;
+}
+
+export function loadDb() {
+  if (!sqliteDb) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(LEGACY_JSON_PATH, 'utf8'));
+      if (!Array.isArray(parsed.orders)) parsed.orders = [];
+      if (!Array.isArray(parsed.eaCommands)) parsed.eaCommands = [];
+      if (!parsed.userCopySettings) parsed.userCopySettings = {};
+      return parsed;
+    } catch {
+      return {
+        ...structuredClone(SEED_DATA),
+        orders: [],
+        eaCommands: [],
+        userCopySettings: {},
+      };
+    }
+  }
+
+  const users = sqliteDb
+    .prepare('SELECT * FROM users ORDER BY rowid DESC')
+    .all()
+    .map((u) => ({
+      ...u,
+      paymentRequired: Boolean(u.paymentRequired),
+    }));
+
+  const accounts = sqliteDb
+    .prepare('SELECT * FROM accounts ORDER BY rowid DESC')
+    .all()
+    .map((a) => {
+      let livePositions = [];
+      try {
+        livePositions = JSON.parse(a.livePositionsJson || '[]');
+      } catch {
+        livePositions = [];
+      }
+      const { livePositionsJson, ...rest } = a;
+      return {
+        ...rest,
+        enabled: Boolean(a.enabled),
+        livePositions,
+      };
+    });
+
+  const orders = sqliteDb
+    .prepare('SELECT * FROM orders ORDER BY rowid DESC LIMIT 200')
+    .all();
+
+  return {
+    settings: getKv('settings', structuredClone(SEED_DATA.settings)),
+    pricing: getKv('pricing', structuredClone(SEED_DATA.pricing)),
+    inquiries: getKv('inquiries', structuredClone(SEED_DATA.inquiries)),
+    blog: getKv('blog', structuredClone(SEED_DATA.blog)),
+    pricingFaqs: getKv('pricingFaqs', structuredClone(SEED_DATA.pricingFaqs)),
+    generalFaqs: getKv('generalFaqs', structuredClone(SEED_DATA.generalFaqs)),
+    eaCommands: getKv('eaCommands', []),
+    userCopySettings: getKv('userCopySettings', {}),
+    users,
+    accounts,
+    orders,
+  };
+}
+
+export function saveDb(db) {
+  if (!sqliteDb) {
+    fs.writeFileSync(LEGACY_JSON_PATH, JSON.stringify(db, null, 2), 'utf8');
+    return;
+  }
+
+  sqliteDb.exec('BEGIN');
+  try {
+    // Sync users table
+    sqliteDb.exec('DELETE FROM users');
+    const insUser = sqliteDb.prepare(`
+      INSERT INTO users (
+        id, name, email, passwordHash, plan, billing, status,
+        paymentRequired, trialStartedAt, trialEndsAt, accountsUsed,
+        accountsLimit, joinedAt, mrr
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const u of [...(db.users || [])].reverse()) {
+      insUser.run(
+        String(u.id),
+        String(u.name || ''),
+        String(u.email || '').toLowerCase(),
+        u.passwordHash || null,
+        String(u.plan || 'Pro Trader'),
+        String(u.billing || '7-Day Free Trial'),
+        String(u.status || 'Trial'),
+        u.paymentRequired ? 1 : 0,
+        u.trialStartedAt || null,
+        u.trialEndsAt || null,
+        Number(u.accountsUsed || 0),
+        Number(u.accountsLimit || 15),
+        u.joinedAt || null,
+        Number(u.mrr || 0)
+      );
+    }
+
+    // Sync accounts table
+    sqliteDb.exec('DELETE FROM accounts');
+    const insAcc = sqliteDb.prepare(`
+      INSERT INTO accounts (
+        id, ownerEmail, nickname, role, platform, brokerServer, loginId,
+        eaToken, encryptedPassword, currency, balance, credit, equity,
+        freeMargin, openTrades, livePositionsJson, template, multiplier,
+        masterId, plan, enabled, status, latencyMs, connectionMode,
+        metaApiAccountId, metaApiRegion, lastHeartbeatAt, lastSyncNote, createdAt
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const a of [...(db.accounts || [])].reverse()) {
+      insAcc.run(
+        String(a.id),
+        String(a.ownerEmail || '').toLowerCase(),
+        String(a.nickname || ''),
+        String(a.role || 'Slave'),
+        String(a.platform || 'MetaTrader 5'),
+        String(a.brokerServer || ''),
+        String(a.loginId || ''),
+        a.eaToken || null,
+        a.encryptedPassword || null,
+        String(a.currency || 'USD'),
+        Number(a.balance || 0),
+        Number(a.credit || 0),
+        Number(a.equity || 0),
+        Number(a.freeMargin || 0),
+        Number(a.openTrades || 0),
+        JSON.stringify(Array.isArray(a.livePositions) ? a.livePositions : []),
+        a.template || null,
+        a.multiplier !== undefined ? Number(a.multiplier) : null,
+        a.masterId || null,
+        a.plan || null,
+        a.enabled ? 1 : 0,
+        String(a.status || 'Connecting'),
+        Number(a.latencyMs || 10),
+        a.connectionMode || null,
+        a.metaApiAccountId != null ? String(a.metaApiAccountId) : null,
+        a.metaApiRegion || null,
+        a.lastHeartbeatAt || null,
+        a.lastSyncNote || null,
+        a.createdAt || null
+      );
+    }
+
+    // Sync orders table
+    sqliteDb.exec('DELETE FROM orders');
+    const insOrd = sqliteDb.prepare(`
+      INSERT INTO orders (
+        id, commandId, ownerEmail, dateTime, role, accountName, masterAccount,
+        action, symbol, amount, notionalUsd, price, sl, tp, pnlUsd, latencyMs, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const o of [...(db.orders || [])].slice(0, 200).reverse()) {
+      insOrd.run(
+        String(o.id),
+        o.commandId || null,
+        String(o.ownerEmail || '').toLowerCase(),
+        String(o.dateTime || ''),
+        String(o.role || 'Master'),
+        String(o.accountName || ''),
+        o.masterAccount || null,
+        String(o.action || 'BUY'),
+        String(o.symbol || ''),
+        Number(o.amount || 0),
+        Number(o.notionalUsd || 0),
+        Number(o.price || 0),
+        o.sl !== undefined && o.sl !== null ? Number(o.sl) : null,
+        o.tp !== undefined && o.tp !== null ? Number(o.tp) : null,
+        Number(o.pnlUsd || 0),
+        Number(o.latencyMs || 10),
+        String(o.status || 'Filled')
+      );
+    }
+
+    setKv('settings', db.settings || SEED_DATA.settings);
+    setKv('pricing', db.pricing || SEED_DATA.pricing);
+    setKv('inquiries', db.inquiries || []);
+    setKv('blog', db.blog || SEED_DATA.blog);
+    setKv('pricingFaqs', db.pricingFaqs || SEED_DATA.pricingFaqs);
+    setKv('generalFaqs', db.generalFaqs || SEED_DATA.generalFaqs);
+    setKv('eaCommands', db.eaCommands || []);
+    setKv('userCopySettings', db.userCopySettings || {});
+
+    sqliteDb.exec('COMMIT');
+  } catch (err) {
+    sqliteDb.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+bootstrapIfEmpty();

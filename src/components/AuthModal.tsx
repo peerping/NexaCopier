@@ -19,6 +19,7 @@ export interface AuthUserProfile {
 interface AuthModalProps {
   mode: 'register' | 'login' | null;
   selectedPlan?: string | null;
+  notice?: string | null;
   onClose: () => void;
   onSwitchMode: (mode: 'register' | 'login') => void;
   onSuccess: (token: string, user: AuthUserProfile) => void;
@@ -27,6 +28,7 @@ interface AuthModalProps {
 export const AuthModal: React.FC<AuthModalProps> = ({
   mode,
   selectedPlan,
+  notice,
   onClose,
   onSwitchMode,
   onSuccess,
@@ -114,6 +116,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
           )}
         </div>
+
+        {notice && (
+          <div className="mb-4 rounded-xl bg-amber-500/12 border border-amber-500/30 px-4 py-2.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
+            {notice}
+          </div>
+        )}
 
         {error && (
           <div className="mb-4 rounded-xl bg-rose-500/12 border border-rose-500/30 px-4 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
