@@ -4,10 +4,82 @@ import { spawn } from 'node:child_process';
 
 const MT5_BASE_DIR = process.env.NEXA_MT5_DIR || '/opt/nexacopier-mt5';
 const NODES_DIR = process.env.NEXA_NODES_DIR || '/var/www/nexacopier-nodes';
+const KNOWN_BROKERS_FILE = path.join(MT5_BASE_DIR, 'Config', 'known_brokers.json');
+const DISCOVER_SCRIPT = path.join(MT5_BASE_DIR, 'discover_broker.sh');
 // Use direct localhost inside the VPS for 0.4ms latency and zero Wine TLS/CA issues
 const LOCAL_API_URL = `http://127.0.0.1:${process.env.PORT || 4000}`;
 
 const runningProcs = new Map();
+let discoveryQueue = Promise.resolve();
+
+function extractBrokerKey(brokerServer) {
+  const raw = String(brokerServer || '').trim();
+  if (!raw) return '';
+  // "VantageMarkets-Demo" -> "VantageMarkets", "XMGlobal-MT5 2" -> "XMGlobal"
+  return raw.split(/[-\s_]+/)[0].trim();
+}
+
+function loadKnownBrokers() {
+  const defaults = ['octafx', 'octamarkets', 'vantagemarkets', 'metaquotes'];
+  try {
+    if (fs.existsSync(KNOWN_BROKERS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(KNOWN_BROKERS_FILE, 'utf8'));
+      if (Array.isArray(parsed)) {
+        return new Set([...defaults, ...parsed.map((s) => String(s).toLowerCase())]);
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return new Set(defaults);
+}
+
+function saveKnownBroker(key) {
+  const set = loadKnownBrokers();
+  set.add(String(key).toLowerCase());
+  try {
+    fs.writeFileSync(KNOWN_BROKERS_FILE, JSON.stringify([...set], null, 2), 'utf8');
+  } catch {
+    // ignore
+  }
+}
+
+function discoverBrokerInBackground(brokerServer) {
+  const query = extractBrokerKey(brokerServer) || brokerServer;
+  const key = query.toLowerCase();
+
+  discoveryQueue = discoveryQueue.then(
+    () =>
+      new Promise((resolve) => {
+        if (loadKnownBrokers().has(key) || !fs.existsSync(DISCOVER_SCRIPT)) {
+          return resolve();
+        }
+        const proc = spawn('bash', [DISCOVER_SCRIPT, query], {
+          cwd: MT5_BASE_DIR,
+          stdio: 'ignore',
+        });
+        const killer = setTimeout(() => {
+          try {
+            proc.kill('SIGKILL');
+          } catch {
+            // ignore
+          }
+          resolve();
+        }, 45000);
+        proc.on('exit', () => {
+          clearTimeout(killer);
+          saveKnownBroker(key);
+          resolve();
+        });
+        proc.on('error', () => {
+          clearTimeout(killer);
+          resolve();
+        });
+      })
+  );
+
+  return discoveryQueue;
+}
 
 export function isVpsMt5EngineReady() {
   const terminalExe = path.join(MT5_BASE_DIR, 'terminal64.exe');
@@ -24,16 +96,10 @@ function writeUtf16LeIni(filePath, lines) {
 }
 
 /**
- * Starts an isolated headless MT5 terminal instance on the VPS for a user's account.
+ * Internal helper that actually writes configs, copies the latest servers.dat,
+ * and launches the isolated headless MT5 terminal instance.
  */
-export function startVpsMt5Node({ accountId, loginId, password, brokerServer, eaToken }) {
-  if (!isVpsMt5EngineReady()) {
-    return {
-      started: false,
-      reason: 'Headless MT5 engine not installed yet at /opt/nexacopier-mt5',
-    };
-  }
-
+function launchMt5Process({ accountId, loginId, password, brokerServer, eaToken }) {
   stopVpsMt5Node(accountId);
 
   const nodeDir = path.join(NODES_DIR, accountId);
@@ -55,10 +121,10 @@ export function startVpsMt5Node({ accountId, loginId, password, brokerServer, ea
     }
   }
 
-  // Copy broker servers.dat from base MT5 Config if present (for OctaFX-Demo, etc.)
+  // Always copy latest base servers.dat (contains OctaFX, VantageMarkets, and all auto-discovered brokers)
   const baseServersDat = path.join(MT5_BASE_DIR, 'Config', 'servers.dat');
   const nodeServersDat = path.join(configDir, 'servers.dat');
-  if (fs.existsSync(baseServersDat) && !fs.existsSync(nodeServersDat)) {
+  if (fs.existsSync(baseServersDat)) {
     fs.copyFileSync(baseServersDat, nodeServersDat);
   }
 
@@ -155,6 +221,36 @@ export function startVpsMt5Node({ accountId, loginId, password, brokerServer, ea
     pid: child.pid,
     nodeDir,
   };
+}
+
+/**
+ * Starts an isolated headless MT5 terminal instance on the VPS for a user's account.
+ * Automatically discovers any new broker into servers.dat via MetaQuotes if not yet cached.
+ */
+export function startVpsMt5Node(opts) {
+  if (!isVpsMt5EngineReady()) {
+    return {
+      started: false,
+      reason: 'Headless MT5 engine not installed yet at /opt/nexacopier-mt5',
+    };
+  }
+
+  const key = extractBrokerKey(opts.brokerServer).toLowerCase();
+  const known = loadKnownBrokers();
+
+  if (key && !known.has(key) && fs.existsSync(DISCOVER_SCRIPT)) {
+    // Discover broker in background (non-blocking), then launch MT5 automatically
+    discoverBrokerInBackground(opts.brokerServer).then(() => {
+      launchMt5Process(opts);
+    });
+    return {
+      started: true,
+      discovering: true,
+      nodeDir: path.join(NODES_DIR, opts.accountId),
+    };
+  }
+
+  return launchMt5Process(opts);
 }
 
 export function stopVpsMt5Node(accountId) {
