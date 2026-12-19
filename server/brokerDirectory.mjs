@@ -234,6 +234,11 @@ export const POPULAR_MT4_BROKERS = [
   { broker: 'OctaFX', server: 'OctaFX-Real' },
   { broker: 'OctaFX', server: 'OctaFX-Real2' },
   { broker: 'OctaFX', server: 'OctaFX-Real3' },
+  { broker: 'OctaFX', server: 'OctaFX-Real4' },
+  { broker: 'OctaFX', server: 'OctaFX-Real5' },
+  { broker: 'OctaFX', server: 'OctaFX-Real6' },
+  { broker: 'OctaFX', server: 'OctaFX-Real7' },
+  { broker: 'OctaFX', server: 'OctaFX-Real8' },
 
   // Exness MT4
   { broker: 'Exness', server: 'Exness-Trial' },
