@@ -6,8 +6,23 @@ const MT5_BASE_DIR = process.env.NEXA_MT5_DIR || '/opt/nexacopier-mt5';
 const NODES_DIR = process.env.NEXA_NODES_DIR || '/var/www/nexacopier-nodes';
 const KNOWN_BROKERS_FILE = path.join(MT5_BASE_DIR, 'Config', 'known_brokers.json');
 const DISCOVER_SCRIPT = path.join(MT5_BASE_DIR, 'discover_broker.sh');
+const SHARED_DISPLAY = ':10';
 // Use direct localhost inside the VPS for 0.4ms latency and zero Wine TLS/CA issues
 const LOCAL_API_URL = `http://127.0.0.1:${process.env.PORT || 4000}`;
+
+function ensureSharedXvfb() {
+  if (process.platform !== 'linux') return;
+  if (fs.existsSync('/tmp/.X10-lock')) return;
+  try {
+    const xvfb = spawn('Xvfb', [SHARED_DISPLAY, '-screen', '0', '1280x1024x24', '-nolisten', 'tcp'], {
+      stdio: 'ignore',
+      detached: true,
+    });
+    xvfb.unref();
+  } catch {
+    // ignore
+  }
+}
 
 const runningProcs = new Map();
 const symbolWatchdogs = new Map();
@@ -245,14 +260,16 @@ function launchMt5Process({
 
   const wineIniPath = toWinePath(iniPath);
   const logOut = fs.openSync(path.join(nodeDir, 'mt5.log'), 'a');
+  ensureSharedXvfb();
 
   const child = spawn(
-    'xvfb-run',
-    ['-a', 'wine', nodeExe, '/portable', `/config:${wineIniPath}`],
+    'wine',
+    [nodeExe, '/portable', `/config:${wineIniPath}`],
     {
       cwd: nodeDir,
       env: {
         ...process.env,
+        DISPLAY: SHARED_DISPLAY,
         WINEPREFIX: process.env.WINEPREFIX || '/root/.wine',
         WINEDEBUG: '-all',
       },
