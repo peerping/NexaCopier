@@ -42,6 +42,18 @@ const FALLBACK_CHART_SYMBOLS = [
   'Volatility 75 Index',
 ];
 
+const DIRECT_DNS_MAP = {
+  'roboforex-pro': 'mt5-pro.roboforex.com:443',
+  'roboforex-demo': 'mt5-pro.roboforex.com:443',
+  'mt5 demo pro': 'mt5-pro.roboforex.com:443',
+  'roboforex-ecn': 'mt5-ecn.roboforex.com:443',
+};
+
+function resolveEffectiveServer(brokerServer) {
+  const key = String(brokerServer || '').trim().toLowerCase();
+  return DIRECT_DNS_MAP[key] || String(brokerServer || '').trim();
+}
+
 function getInitialChartSymbol(brokerServer) {
   const s = String(brokerServer || '').toLowerCase();
   if (s.includes('exness')) return 'EURUSDm';
@@ -171,6 +183,7 @@ function launchMt5Process({
   stopVpsMt5Node(accountId);
 
   const activeSymbol = chartSymbol || getInitialChartSymbol(brokerServer);
+  const effectiveServer = resolveEffectiveServer(brokerServer);
   const nodeDir = path.join(NODES_DIR, accountId);
   const configDir = path.join(nodeDir, 'Config');
   const expertsDir = path.join(nodeDir, 'MQL5', 'Experts');
@@ -218,7 +231,7 @@ function launchMt5Process({
   const iniLines = [
     '[Common]',
     `Login=${loginId}`,
-    `Server=${brokerServer}`,
+    `Server=${effectiveServer}`,
     'KeepPrivate=1',
     'NewsEnable=0',
     '[Experts]',
@@ -237,7 +250,7 @@ function launchMt5Process({
     '[Common]',
     `Login=${loginId}`,
     `Password=${password}`,
-    `Server=${brokerServer}`,
+    `Server=${effectiveServer}`,
     'KeepPrivate=1',
     'NewsEnable=0',
     'CertInstall=0',
