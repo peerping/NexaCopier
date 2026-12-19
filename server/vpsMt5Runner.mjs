@@ -10,7 +10,43 @@ const DISCOVER_SCRIPT = path.join(MT5_BASE_DIR, 'discover_broker.sh');
 const LOCAL_API_URL = `http://127.0.0.1:${process.env.PORT || 4000}`;
 
 const runningProcs = new Map();
+const symbolWatchdogs = new Map();
 let discoveryQueue = Promise.resolve();
+
+const FALLBACK_CHART_SYMBOLS = [
+  'EURUSD',
+  'EURUSDm',
+  'EURUSDc',
+  'EURUSD.raw',
+  'EURUSD.pro',
+  'EURUSD+',
+  'EURUSD#',
+  'EURUSD.i',
+  'XAUUSD',
+  'XAUUSDm',
+  'Volatility 75 Index',
+];
+
+function getInitialChartSymbol(brokerServer) {
+  const s = String(brokerServer || '').toLowerCase();
+  if (s.includes('exness')) return 'EURUSDm';
+  if (s.includes('deriv')) return 'Volatility 75 Index';
+  return 'EURUSD';
+}
+
+function didNodeSyncWithBroker(nodeDir) {
+  try {
+    const logsDir = path.join(nodeDir, 'logs');
+    if (!fs.existsSync(logsDir)) return false;
+    const files = fs.readdirSync(logsDir).filter((f) => f.endsWith('.log')).sort();
+    if (files.length === 0) return false;
+    const latest = path.join(logsDir, files[files.length - 1]);
+    const text = fs.readFileSync(latest).toString('utf16le');
+    return text.includes('terminal synchronized');
+  } catch {
+    return false;
+  }
+}
 
 function extractBrokerKey(brokerServer) {
   const raw = String(brokerServer || '').trim();
@@ -108,9 +144,18 @@ function writeUtf16LeIni(filePath, lines) {
  * Internal helper that actually writes configs, copies the latest servers.dat,
  * and launches the isolated headless MT5 terminal instance.
  */
-function launchMt5Process({ accountId, loginId, password, brokerServer, eaToken }) {
+function launchMt5Process({
+  accountId,
+  loginId,
+  password,
+  brokerServer,
+  eaToken,
+  chartSymbol,
+  retryIndex = 0,
+}) {
   stopVpsMt5Node(accountId);
 
+  const activeSymbol = chartSymbol || getInitialChartSymbol(brokerServer);
   const nodeDir = path.join(NODES_DIR, accountId);
   const configDir = path.join(nodeDir, 'Config');
   const expertsDir = path.join(nodeDir, 'MQL5', 'Experts');
@@ -194,7 +239,7 @@ function launchMt5Process({ accountId, loginId, password, brokerServer, eaToken 
     '[StartUp]',
     'Expert=NexaCopierBridge',
     'ExpertParameters=nexa.set',
-    'Symbol=EURUSD',
+    `Symbol=${activeSymbol}`,
     'Period=M1',
   ]);
 
@@ -224,6 +269,31 @@ function launchMt5Process({ accountId, loginId, password, brokerServer, eaToken 
       runningProcs.delete(accountId);
     }
   });
+
+  // Auto-heal symbol suffix (e.g. EURUSDm, EURUSDc, EURUSD.raw, EURUSD+, XAUUSDm):
+  // If MT5 logged in & synchronized with the broker, but nexa_state.json isn't written after 24s,
+  // automatically retry with the next common symbol suffix!
+  if (retryIndex < 5) {
+    const timer = setTimeout(() => {
+      symbolWatchdogs.delete(accountId);
+      if (readVpsNodeState(accountId)) return; // Already connected & reporting live state!
+      if (!didNodeSyncWithBroker(nodeDir)) return; // Not a symbol-suffix issue
+      const candidates = FALLBACK_CHART_SYMBOLS.filter((sym) => sym !== activeSymbol);
+      const nextSymbol = candidates[retryIndex];
+      if (nextSymbol) {
+        launchMt5Process({
+          accountId,
+          loginId,
+          password,
+          brokerServer,
+          eaToken,
+          chartSymbol: nextSymbol,
+          retryIndex: retryIndex + 1,
+        });
+      }
+    }, 24000);
+    symbolWatchdogs.set(accountId, timer);
+  }
 
   return {
     started: true,
@@ -269,6 +339,11 @@ export function startVpsMt5Node(opts) {
 }
 
 export function stopVpsMt5Node(accountId) {
+  const wd = symbolWatchdogs.get(accountId);
+  if (wd) {
+    clearTimeout(wd);
+    symbolWatchdogs.delete(accountId);
+  }
   const pid = runningProcs.get(accountId);
   if (pid) {
     try {
