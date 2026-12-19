@@ -20,6 +20,13 @@ import {
   readVpsNodeState,
   appendVpsNodeCommand,
 } from './vpsMt5Runner.mjs';
+import {
+  isVpsMt4EngineReady,
+  startVpsMt4Node,
+  stopVpsMt4Node,
+  readVpsMt4NodeState,
+  appendVpsMt4NodeCommand,
+} from './vpsMt4Runner.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -246,6 +253,7 @@ const server = http.createServer(async (req, res) => {
         port: PORT,
         database: getDbEngineName(),
         vpsMt5Engine: isVpsMt5EngineReady() ? 'ready' : 'not-installed',
+        vpsMt4Engine: isVpsMt4EngineReady() ? 'ready' : 'not-installed',
         activeVpsNodes: getActiveVpsNodesCount(),
         mt5CloudBridge: metaApiToken ? 'live-metaapi' : 'sandbox-ready',
         deploy: lastDeployLog,
@@ -712,16 +720,25 @@ const server = http.createServer(async (req, res) => {
       const eaToken = `nx_ea_${crypto.randomBytes(10).toString('hex')}`;
       const accountId = `${role.toLowerCase()}-${Date.now()}`;
 
-      // Priority 1: Self-hosted Zero-EA Headless MT5 Cloud Engine on your own Hostinger VPS ($0/mo!)
+      // Priority 1: Self-hosted Zero-EA Headless MT5 & MT4 Cloud Engine on your own Hostinger VPS ($0/mo!)
       const isMt5 = platform.toLowerCase().includes('5');
-      if (isMt5 && isVpsMt5EngineReady()) {
-        const runner = startVpsMt5Node({
-          accountId,
-          loginId,
-          password,
-          brokerServer,
-          eaToken,
-        });
+      const isMt4 = platform.toLowerCase().includes('4');
+      if ((isMt5 && isVpsMt5EngineReady()) || (isMt4 && isVpsMt4EngineReady())) {
+        const runner = isMt4
+          ? startVpsMt4Node({
+              accountId,
+              loginId,
+              password,
+              brokerServer,
+              eaToken,
+            })
+          : startVpsMt5Node({
+              accountId,
+              loginId,
+              password,
+              brokerServer,
+              eaToken,
+            });
 
         const newAcc = {
           id: accountId,
@@ -892,6 +909,7 @@ const server = http.createServer(async (req, res) => {
       if (method === 'DELETE') {
         const removed = db.accounts[idx];
         stopVpsMt5Node(removed.id);
+        stopVpsMt4Node(removed.id);
         await removeMtAccountCloud({
           metaApiToken,
           metaApiAccountId: removed.metaApiAccountId,
@@ -1192,8 +1210,8 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, () => {
   console.log(`[NexaCopier Backend] REST API listening on http://localhost:${PORT}`);
 
-  // Poll local VPS headless MT5 nodes every 2 seconds for live Balance, Equity, Free Margin & Open Positions
-  if (isVpsMt5EngineReady()) {
+  // Poll local VPS headless MT5 & MT4 nodes every 2 seconds for live Balance, Equity, Free Margin & Open Positions
+  if (isVpsMt5EngineReady() || isVpsMt4EngineReady()) {
     setInterval(() => {
       try {
         const db = loadDb();
@@ -1201,7 +1219,7 @@ server.listen(PORT, () => {
 
         for (const acc of db.accounts) {
           if (acc.connectionMode !== 'nexacloud-vps') continue;
-          const st = readVpsNodeState(acc.id);
+          const st = readVpsNodeState(acc.id) || readVpsMt4NodeState(acc.id);
           if (!st) continue;
 
           const incomingPositions = Array.isArray(st.positions) ? st.positions : [];
@@ -1226,7 +1244,8 @@ server.listen(PORT, () => {
           if (st.server) acc.brokerServer = String(st.server);
           acc.status = acc.enabled ? 'Connected' : 'Inactive';
           acc.lastHeartbeatAt = new Date().toISOString();
-          acc.lastSyncNote = `Live MT5 Connected (${st.broker || acc.brokerServer})`;
+          const platLabel = String(st.platform || acc.platform || 'MT5').includes('4') ? 'MT4' : 'MT5';
+          acc.lastSyncNote = `Live ${platLabel} Connected (${st.broker || acc.brokerServer})`;
 
           // Real-time Master -> Slave File-IPC trade replication
           if (acc.role === 'Master' && acc.enabled && hadInitial) {
@@ -1263,7 +1282,12 @@ server.listen(PORT, () => {
                     sl: settings.copySlTp ? Number(pos.sl || 0) : 0,
                     tp: settings.copySlTp ? Number(pos.tp || 0) : 0,
                   };
-                  appendVpsNodeCommand(slave.id, cmd);
+                  const isSlaveMt4 = String(slave.platform || '').toLowerCase().includes('4');
+                  if (isSlaveMt4) {
+                    appendVpsMt4NodeCommand(slave.id, cmd);
+                  } else {
+                    appendVpsNodeCommand(slave.id, cmd);
+                  }
                 }
               }
             }
@@ -1272,7 +1296,7 @@ server.listen(PORT, () => {
               if (!currTickets.has(String(oldPos.ticket))) {
                 dirty = true;
                 for (const slave of activeSlaves) {
-                  appendVpsNodeCommand(slave.id, {
+                  const closeCmd = {
                     id: `cmd-close-${Date.now()}`,
                     type: 'CLOSE',
                     symbol: `${oldPos.symbol}${settings.symbolSuffix || ''}`,
@@ -1280,7 +1304,13 @@ server.listen(PORT, () => {
                     lots: 0,
                     sl: 0,
                     tp: 0,
-                  });
+                  };
+                  const isSlaveMt4 = String(slave.platform || '').toLowerCase().includes('4');
+                  if (isSlaveMt4) {
+                    appendVpsMt4NodeCommand(slave.id, closeCmd);
+                  } else {
+                    appendVpsNodeCommand(slave.id, closeCmd);
+                  }
                 }
               }
             }
