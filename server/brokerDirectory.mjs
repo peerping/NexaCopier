@@ -149,7 +149,19 @@ export const POPULAR_MT5_BROKERS = [
   { broker: 'Eightcap', server: 'EightcapGlobal-Demo' },
   { broker: 'Eightcap', server: 'EightcapGlobal-Live' },
 
-  // Valetax, PU Prime, VT Markets, Fusion, Blueberry, BlackBull, Axi, TMGM
+  // Valetax (Global & International)
+  { broker: 'Valetax Global', server: 'ValetaxGlobal-Demo' },
+  { broker: 'Valetax Global', server: 'ValetaxGlobal-Live' },
+  { broker: 'Valetax Global', server: 'ValetaxGlobal-Live2' },
+  { broker: 'Valetax Global', server: 'ValetaxGlobal-Live3' },
+  { broker: 'Valetax International', server: 'ValetaxIntl-Demo' },
+  { broker: 'Valetax International', server: 'ValetaxIntl-Live' },
+  { broker: 'Valetax International', server: 'ValetaxIntl-Live2' },
+  { broker: 'Valetax International', server: 'ValetaxIntl_Live-2' },
+  { broker: 'Valetax International', server: 'ValetaxIntl-Live5' },
+  { broker: 'Valetax International', server: 'ValetaxIntl-Live7' },
+  { broker: 'Valetax International', server: 'ValetaxIntl-Live8' },
+  { broker: 'Valetax International', server: 'ValetaxIntl-Live9' },
   { broker: 'Valetax', server: 'Valetax-Demo' },
   { broker: 'Valetax', server: 'Valetax-Live' },
   { broker: 'PU Prime', server: 'PUPrime-Demo' },

@@ -15,12 +15,11 @@ let discoveryQueue = Promise.resolve();
 function extractBrokerKey(brokerServer) {
   const raw = String(brokerServer || '').trim();
   if (!raw) return '';
-  // "VantageMarkets-Demo" -> "VantageMarkets", "XMGlobal-MT5 2" -> "XMGlobal"
   return raw.split(/[-\s_]+/)[0].trim();
 }
 
 function loadKnownBrokers() {
-  const defaults = ['octafx', 'octamarkets', 'vantagemarkets', 'metaquotes'];
+  const defaults = ['octafx', 'octamarkets', 'vantagemarkets', 'exness', 'metaquotes'];
   try {
     if (fs.existsSync(KNOWN_BROKERS_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(KNOWN_BROKERS_FILE, 'utf8'));
@@ -45,16 +44,21 @@ function saveKnownBroker(key) {
 }
 
 function discoverBrokerInBackground(brokerServer) {
-  const query = extractBrokerKey(brokerServer) || brokerServer;
-  const key = query.toLowerCase();
+  const fullServer = String(brokerServer || '').trim();
+  const prefix = extractBrokerKey(fullServer) || fullServer;
+  const fullKey = fullServer.toLowerCase();
 
   discoveryQueue = discoveryQueue.then(
     () =>
       new Promise((resolve) => {
-        if (loadKnownBrokers().has(key) || !fs.existsSync(DISCOVER_SCRIPT)) {
+        if (loadKnownBrokers().has(fullKey) || !fs.existsSync(DISCOVER_SCRIPT)) {
           return resolve();
         }
-        const proc = spawn('bash', [DISCOVER_SCRIPT, query], {
+        const serversDatPath = path.join(MT5_BASE_DIR, 'Config', 'servers.dat');
+        const sizeBefore = fs.existsSync(serversDatPath) ? fs.statSync(serversDatPath).size : 0;
+
+        // Pass BOTH full exact server name AND broker prefix so multi-entity brokers (e.g. Valetax Global vs International) always resolve
+        const proc = spawn('bash', [DISCOVER_SCRIPT, fullServer, prefix], {
           cwd: MT5_BASE_DIR,
           stdio: 'ignore',
         });
@@ -65,10 +69,15 @@ function discoverBrokerInBackground(brokerServer) {
             // ignore
           }
           resolve();
-        }, 45000);
+        }, 55000);
         proc.on('exit', () => {
           clearTimeout(killer);
-          saveKnownBroker(key);
+          const sizeAfter = fs.existsSync(serversDatPath) ? fs.statSync(serversDatPath).size : 0;
+          // Only cache as known if servers.dat actually grew (prevent caching failed discoveries)
+          if (sizeAfter > sizeBefore) {
+            saveKnownBroker(fullKey);
+            saveKnownBroker(prefix.toLowerCase());
+          }
           resolve();
         });
         proc.on('error', () => {
@@ -235,10 +244,16 @@ export function startVpsMt5Node(opts) {
     };
   }
 
-  const key = extractBrokerKey(opts.brokerServer).toLowerCase();
+  const fullKey = String(opts.brokerServer || '').trim().toLowerCase();
+  const prefixKey = extractBrokerKey(opts.brokerServer).toLowerCase();
   const known = loadKnownBrokers();
 
-  if (key && !known.has(key) && fs.existsSync(DISCOVER_SCRIPT)) {
+  if (
+    fullKey &&
+    !known.has(fullKey) &&
+    !known.has(prefixKey) &&
+    fs.existsSync(DISCOVER_SCRIPT)
+  ) {
     // Discover broker in background (non-blocking), then launch MT5 automatically
     discoverBrokerInBackground(opts.brokerServer).then(() => {
       launchMt5Process(opts);
