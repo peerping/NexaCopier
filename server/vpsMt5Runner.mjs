@@ -282,6 +282,17 @@ export function stopVpsMt5Node(accountId) {
     }
     runningProcs.delete(accountId);
   }
+  // Also clean up any surviving process for this accountId (e.g. across API restarts)
+  if (process.platform === 'linux' && accountId && /^[a-zA-Z0-9_-]+$/.test(accountId)) {
+    try {
+      const killer = spawn('pkill', ['-f', `/nexacopier-nodes/${accountId}/`], {
+        stdio: 'ignore',
+      });
+      killer.unref();
+    } catch {
+      // ignore
+    }
+  }
 }
 
 export function getActiveVpsNodesCount() {
