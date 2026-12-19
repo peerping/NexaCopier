@@ -92,6 +92,15 @@ function launchMt4Process({
     }
   }
 
+  // Copy profiles/ and templates/ from base MT4 so MT4 initializes cleanly
+  for (const sub of ['profiles', 'templates']) {
+    const srcSub = path.join(MT4_BASE_DIR, sub);
+    const dstSub = path.join(nodeDir, sub);
+    if (fs.existsSync(srcSub) && !fs.existsSync(dstSub)) {
+      fs.cpSync(srcSub, dstSub, { recursive: true });
+    }
+  }
+
   // Copy all broker .srv files into nodeDir/config/
   copyMt4Servers(configDir);
 
@@ -138,17 +147,16 @@ function launchMt4Process({
     'utf8'
   );
 
-  const wineIniPath = 'Z:' + iniPath.replace(/\//g, '\\');
   const logOut = fs.openSync(path.join(nodeDir, 'mt4.log'), 'a');
 
   const child = spawn(
     'xvfb-run',
-    ['-a', 'wine', nodeExe, '/portable', wineIniPath],
+    ['-a', 'wine', nodeExe, '/portable', 'config/startup.ini'],
     {
       cwd: nodeDir,
       env: {
         ...process.env,
-        WINEPREFIX: process.env.WINEPREFIX || '/root/.wine',
+        WINEPREFIX: process.env.MT4_WINEPREFIX || '/root/.wine-mt4',
         WINEDEBUG: '-all',
       },
       stdio: ['ignore', logOut, logOut],

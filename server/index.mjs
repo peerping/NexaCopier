@@ -1220,7 +1220,7 @@ server.listen(PORT, () => {
         for (const acc of db.accounts) {
           if (acc.connectionMode !== 'nexacloud-vps') continue;
           const st = readVpsNodeState(acc.id) || readVpsMt4NodeState(acc.id);
-          if (!st) continue;
+          if (!st || !st.connected || !st.loginId || String(st.loginId) === '0') continue;
 
           const incomingPositions = Array.isArray(st.positions) ? st.positions : [];
           const prevPositions = Array.isArray(acc.livePositions) ? acc.livePositions : [];
