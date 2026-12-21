@@ -16,7 +16,7 @@ const GENERAL_FAQS = [
   },
   {
     q: '4. Can I connect multiple brokers?',
-    a: 'Yes. You can connect accounts from as many different brokers and prop firms as your plan supports, all managed from a single NexaCopier Cloud Cockpit.',
+    a: 'Yes. Connect accounts across as many different brokers and prop firms as your plan allows—2 accounts on Starter ($19/mo), up to 10 accounts on Pro Trader ($49/mo), and up to 30 simultaneous accounts on Prop Firm Scale ($99/mo).',
   },
   {
     q: '5. Can I copy trades between different brokers?',

@@ -282,35 +282,35 @@ export const SEED_DATA = {
   pricingFaqs: [
     {
       q: 'Can I switch plans later?',
-      a: 'Yes. Upgrade, downgrade, or switch between monthly and annual billing anytime directly from your NexaCopier dashboard. Changes take effect smoothly on your next billing cycle.',
+      a: 'Yes. Upgrade from your 7-Day Free Trial or switch between Starter ($19/mo), Pro Trader ($49/mo), and Prop Firm Scale ($99/mo)—or toggle Monthly/Annual (-20%) billing—anytime directly from your Cloud Cockpit.',
     },
     {
       q: 'What happens after the 7-day free trial?',
-      a: 'You can explore the Cloud Cockpit and test live cross-platform copying across your accounts for 7 full days. Choose a paid plan when you are ready to keep copying uninterrupted—or cancel before day 7 with zero charge.',
+      a: 'Your 7-Day Free Trial lets you connect 2 cloud accounts (1 Master + 1 Slave) with $0 due and no card required. After day 7, upgrade to Starter ($19/mo), Pro Trader ($49/mo), or Prop Firm Scale ($99/mo) to keep copying uninterrupted—or walk away with zero charge.',
     },
     {
       q: 'How many accounts do I need for the trade copier?',
-      a: 'You need at least 2 trading accounts: 1 Master account (signal source, or a TradingView webhook) and 1 or more Slave accounts to receive copied trades. Starter supports up to 3 accounts, Pro Trader up to 15, and Prop Firm Scale up to 50.',
+      a: 'You need at least 2 trading accounts: 1 Master (signal source) and 1 Slave (receiver). Starter ($19/mo) includes 2 accounts ($9.50/acct), Pro Trader ($49/mo) includes up to 10 accounts ($4.90/acct), and Prop Firm Scale ($99/mo) includes up to 30 simultaneous accounts ($3.30/acct).',
     },
     {
       q: 'Does one subscription cover unlimited accounts?',
-      a: 'Each plan includes a dedicated cloud account slot tier (3, 15, or 50 simultaneous accounts) with unlimited Master groups and unlimited trades per day. Need 100+ institutional accounts? Contact us for a custom cluster.',
+      a: 'Each plan includes a dedicated cloud account slot tier—2 accounts on Starter, 10 on Pro Trader, and 30 on Prop Firm Scale—with unlimited trades per day and sub-20ms cloud execution. Need 30+ accounts? Contact us for a custom cluster.',
     },
     {
       q: 'Do you offer refunds?',
-      a: 'Every workspace starts with a 7-Day Free Trial so you can verify execution speed and broker compatibility risk-free. If you experience a verified technical issue within 7 days of your initial charge, contact support@nexacopier.com for a prompt refund review.',
+      a: 'Every account starts with a free 7-Day Trial (1 Master + 1 Slave) so you can verify execution speed and broker compatibility risk-free before paying. If you experience a verified technical issue within 7 days of your initial charge, reach out to our support team for a prompt review.',
     },
     {
       q: 'Is there a setup fee or VPS cost?',
-      a: 'No setup fees and no VPS required. NexaCopier runs 100% in the cloud on our collocated LD4, NY4, and TY3 servers—saving you $30–$60/month in third-party VPS hosting.',
+      a: 'No setup fees and zero VPS cost. NexaCopier runs 100% in the cloud with sub-20ms execution—saving you $30–$60/month in third-party Windows VPS hosting.',
     },
     {
       q: 'What payment methods do you accept?',
-      a: 'We accept all major credit and debit cards (Visa, Mastercard, American Express), Apple Pay, Google Pay, and institutional invoicing for annual Scale or Enterprise workspaces.',
+      a: 'We accept PayPal as well as all major Credit and Debit Cards (Visa, Mastercard, American Express) via SSL-encrypted PayPal Checkout. Annual plans save 20% automatically.',
     },
     {
       q: 'Can I cancel anytime?',
-      a: 'Yes. There are no long-term contracts or lock-ins. You can cancel your subscription in one click from your billing settings, and your cloud connections remain active through the end of your paid period.',
+      a: 'Yes. There are no long-term contracts or lock-ins. You can cancel or change your plan anytime from your Cloud Cockpit, and your cloud connections remain active through the end of your paid period.',
     },
   ],
   generalFaqs: [
@@ -328,7 +328,7 @@ export const SEED_DATA = {
     },
     {
       q: '4. Can I connect multiple brokers?',
-      a: 'Yes. You can connect accounts from as many different brokers and prop firms as your plan supports, all managed from a single NexaCopier Cloud Cockpit.',
+      a: 'Yes. Connect accounts across as many different brokers and prop firms as your plan allows—2 accounts on Starter ($19/mo), up to 10 accounts on Pro Trader ($49/mo), and up to 30 simultaneous accounts on Prop Firm Scale ($99/mo).',
     },
     {
       q: '5. Can I copy trades between different brokers?',
