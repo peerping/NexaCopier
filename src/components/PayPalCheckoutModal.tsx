@@ -54,11 +54,19 @@ export const PayPalCheckoutModal: React.FC<PayPalCheckoutModalProps> = ({
   const [paypalClientId, setPaypalClientId] = useState('');
   const [paypalMode, setPaypalMode] = useState<'live' | 'sandbox'>('live');
   const [sdkReady, setSdkReady] = useState(false);
+  const [buttonsRendered, setButtonsRendered] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const buttonsContainerRef = useRef<HTMLDivElement>(null);
+  const selectedPlanRef = useRef(selectedPlan);
+  const billingCycleRef = useRef(billingCycle);
+  const onUpgradedRef = useRef(onUpgraded);
+
+  selectedPlanRef.current = selectedPlan;
+  billingCycleRef.current = billingCycle;
+  onUpgradedRef.current = onUpgraded;
 
   useEffect(() => {
     if (initialPlan === 'Starter' || initialPlan === 'Pro Trader' || initialPlan === 'Prop Firm Scale') {
@@ -121,14 +129,26 @@ export const PayPalCheckoutModal: React.FC<PayPalCheckoutModalProps> = ({
     document.body.appendChild(script);
   }, [open, paypalEnabled, paypalClientId]);
 
-  // Render official PayPal Buttons whenever SDK + plan/cycle changes
+  // Render official PayPal Buttons cleanly once config + SDK + container are mounted
+  // Uses refs for selectedPlan, billingCycle, and onUpgraded so switching plans NEVER tears down or blanks the PayPal buttons!
   useEffect(() => {
-    if (!open || !sdkReady || !window.paypal || !buttonsContainerRef.current || !authToken || successMsg) {
+    if (
+      !open ||
+      configLoading ||
+      !paypalEnabled ||
+      !sdkReady ||
+      !window.paypal ||
+      !buttonsContainerRef.current ||
+      !authToken ||
+      successMsg
+    ) {
       return;
     }
 
+    let cancelled = false;
     const container = buttonsContainerRef.current;
     container.innerHTML = '';
+    setButtonsRendered(false);
 
     const buttons = window.paypal.Buttons({
       style: {
@@ -146,7 +166,10 @@ export const PayPalCheckoutModal: React.FC<PayPalCheckoutModalProps> = ({
             'Content-Type': 'application/json',
             Authorization: `Bearer ${authToken}`,
           },
-          body: JSON.stringify({ plan: selectedPlan, billingCycle }),
+          body: JSON.stringify({
+            plan: selectedPlanRef.current,
+            billingCycle: billingCycleRef.current,
+          }),
         });
         const json = await res.json();
         if (!res.ok || !json.ok || !json.orderId) {
@@ -166,17 +189,17 @@ export const PayPalCheckoutModal: React.FC<PayPalCheckoutModalProps> = ({
             },
             body: JSON.stringify({
               orderId: data.orderID,
-              plan: selectedPlan,
-              billingCycle,
+              plan: selectedPlanRef.current,
+              billingCycle: billingCycleRef.current,
             }),
           });
           const json = await res.json();
           if (!res.ok || !json.ok || !json.user) {
             throw new Error(json.error || 'Payment capture failed.');
           }
-          const msg = json.message || `Upgraded to ${selectedPlan}!`;
+          const msg = json.message || `Upgraded to ${selectedPlanRef.current}!`;
           setSuccessMsg(msg);
-          onUpgraded(json.user, msg);
+          onUpgradedRef.current(json.user, msg);
         } catch (err) {
           setErrorMsg(err instanceof Error ? err.message : 'Payment capture failed.');
         } finally {
@@ -191,8 +214,25 @@ export const PayPalCheckoutModal: React.FC<PayPalCheckoutModalProps> = ({
       },
     });
 
-    buttons.render(container).catch(() => {});
-  }, [open, sdkReady, selectedPlan, billingCycle, authToken, successMsg, onUpgraded]);
+    buttons
+      .render(container)
+      .then(() => {
+        if (!cancelled) setButtonsRendered(true);
+      })
+      .catch(() => {
+        if (!cancelled) setButtonsRendered(false);
+      });
+
+    return () => {
+      cancelled = true;
+      try {
+        buttons.close?.();
+      } catch {
+        // ignore cleanup error
+      }
+      container.innerHTML = '';
+    };
+  }, [open, configLoading, paypalEnabled, sdkReady, authToken, successMsg]);
 
   if (!open) return null;
 
@@ -340,8 +380,14 @@ export const PayPalCheckoutModal: React.FC<PayPalCheckoutModalProps> = ({
                 <span>{processing ? 'Activating your upgraded plan...' : 'Loading PayPal Checkout...'}</span>
               </div>
             ) : paypalEnabled ? (
-              <div className="rounded-2xl bg-white p-3 border border-slate-200">
-                <div ref={buttonsContainerRef} className="min-h-[48px]" />
+              <div className="rounded-2xl bg-white p-3 border border-slate-200 relative min-h-[110px]">
+                {!buttonsRendered && (
+                  <div className="flex items-center justify-center gap-2 py-6 text-xs font-semibold text-slate-500">
+                    <Loader2 className="w-4 h-4 animate-spin text-emerald-500" />
+                    <span>Loading PayPal &amp; Card buttons...</span>
+                  </div>
+                )}
+                <div ref={buttonsContainerRef} />
               </div>
             ) : (
               <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 text-xs sm:text-sm text-amber-800 dark:text-amber-200">
