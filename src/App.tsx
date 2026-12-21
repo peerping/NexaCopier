@@ -3,6 +3,7 @@ import { Header, ActiveView } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { PlatformsMarquee } from './components/PlatformsMarquee';
 import { HowToSection } from './components/HowToSection';
+import { CrossPlatformSyncSection } from './components/CrossPlatformSyncSection';
 import { LeadingCopierBanner } from './components/LeadingCopierBanner';
 import { PricingSection } from './components/PricingSection';
 import { HaveQuestionsSection } from './components/HaveQuestionsSection';
@@ -295,6 +296,10 @@ export function App() {
           />
 
           <HowToSection onLaunchCockpit={() => navigatePath('/cockpit')} />
+
+          <CrossPlatformSyncSection
+            onStartTrial={() => handleSelectPlanOrTrial('7-Day Free Trial')}
+          />
 
           <LeadingCopierBanner />
 
