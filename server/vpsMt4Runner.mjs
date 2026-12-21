@@ -80,8 +80,9 @@ function didMt4NodeSync(nodeDir) {
 function copyMt4Servers(destConfigDir) {
   const srcConfigDir = path.join(MT4_BASE_DIR, 'config');
   if (!fs.existsSync(srcConfigDir)) return;
+  // Copy ONLY .srv files (do NOT copy stale servers.ini, which makes MT4 build 1492 ignore newly added .srv files!)
   for (const file of fs.readdirSync(srcConfigDir)) {
-    if (file.toLowerCase().endsWith('.srv') || file.toLowerCase() === 'servers.ini') {
+    if (file.toLowerCase().endsWith('.srv')) {
       try {
         fs.copyFileSync(path.join(srcConfigDir, file), path.join(destConfigDir, file));
       } catch {
