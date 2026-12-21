@@ -22,6 +22,7 @@ import {
 } from './vpsMt5Runner.mjs';
 import {
   isVpsMt4EngineReady,
+  hasMt4ServerFile,
   startVpsMt4Node,
   stopVpsMt4Node,
   readVpsMt4NodeState,
@@ -721,8 +722,14 @@ const server = http.createServer(async (req, res) => {
       const accountId = `${role.toLowerCase()}-${Date.now()}`;
 
       // Priority 1: Self-hosted Zero-EA Headless MT5 & MT4 Cloud Engine on your own Hostinger VPS ($0/mo!)
-      const isMt5 = platform.toLowerCase().includes('5');
-      const isMt4 = platform.toLowerCase().includes('4');
+      // Auto-detect MT4 if user left Platform on MT5 by mistake but entered a known MT4-only .srv server (e.g. ValetaxIntl-Live6, OctaFX-Real5)
+      const isExplicitMt5Server = /mt5/i.test(brokerServer);
+      const autoDetectedMt4 =
+        !isExplicitMt5Server && isVpsMt4EngineReady() && hasMt4ServerFile(brokerServer);
+      const isMt4 = platform.toLowerCase().includes('4') || autoDetectedMt4;
+      const isMt5 = !isMt4 && platform.toLowerCase().includes('5');
+      const effectivePlatform = isMt4 ? 'MetaTrader 4' : platform;
+
       if ((isMt5 && isVpsMt5EngineReady()) || (isMt4 && isVpsMt4EngineReady())) {
         const runner = isMt4
           ? startVpsMt4Node({
@@ -745,7 +752,7 @@ const server = http.createServer(async (req, res) => {
           ownerEmail: user.email,
           nickname,
           role,
-          platform,
+          platform: effectivePlatform,
           brokerServer,
           loginId,
           eaToken,

@@ -42,6 +42,21 @@ export function isVpsMt4EngineReady() {
   return process.platform === 'linux' && fs.existsSync(terminalExe);
 }
 
+/**
+ * Checks if an exact MT4 .srv config exists on the VPS for this broker server name.
+ */
+export function hasMt4ServerFile(brokerServer) {
+  const target = `${String(brokerServer || '').trim().toLowerCase()}.srv`;
+  if (!target || target === '.srv') return false;
+  const srcConfigDir = path.join(MT4_BASE_DIR, 'config');
+  if (!fs.existsSync(srcConfigDir)) return false;
+  try {
+    return fs.readdirSync(srcConfigDir).some((f) => f.toLowerCase() === target);
+  } catch {
+    return false;
+  }
+}
+
 function getInitialMt4Symbol(brokerServer) {
   const s = String(brokerServer || '').toLowerCase();
   if (s.includes('exness')) return 'EURUSDm';
