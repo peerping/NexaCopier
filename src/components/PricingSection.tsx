@@ -14,7 +14,9 @@ interface Plan {
   monthlyPrice: number;
   annualPrice: number;
   accounts: string;
+  accountCount?: number;
   popular?: boolean;
+  badge?: string;
   features: string[];
   cta: string;
 }
@@ -26,9 +28,10 @@ const PLANS: Plan[] = [
     tagline: 'Perfect for individual traders mirroring personal & evaluation accounts.',
     monthlyPrice: 19,
     annualPrice: 15,
-    accounts: 'Up to 3 Connected Accounts',
+    accounts: '2 Connected Accounts',
+    accountCount: 2,
     features: [
-      '1 Master + 2 Slave Cloud Accounts',
+      '1 Master + 1 Slave Cloud Accounts',
       'MT4, MT5, cTrader & DXtrade Supported',
       'Sub-20ms Cloud Execution (No VPS)',
       'Fixed Lot & Risk % Multiplier',
@@ -43,16 +46,17 @@ const PLANS: Plan[] = [
     tagline: 'Built for multi-funded prop traders & cross-platform automation.',
     monthlyPrice: 49,
     annualPrice: 39,
-    accounts: 'Up to 15 Connected Accounts',
+    accounts: 'Up to 10 Connected Accounts',
+    accountCount: 10,
     popular: true,
+    badge: 'Most Popular',
     features: [
-      'Unlimited Masters & up to 15 Accounts',
+      'Unlimited Masters & up to 10 Accounts',
       'All 10+ Platforms (incl. Tradovate, NinjaTrader, Fortex)',
-      'TradingView Alert Webhooks Included',
-      'Sub-12ms Dedicated LD4 / NY4 Cloud Node',
-      'Equity Protector & Daily Drawdown Guard',
-      'Prop Firm Randomized Micro-Delay Mode',
-      'Priority 24/7 Live Chat Support',
+      'Sub-20ms Cloud Execution (No VPS)',
+      'Fixed Lot & Risk % Multiplier',
+      'Auto Symbol Mapping',
+      'Email & Ticket Support',
     ],
     cta: 'Start 7-Day Free Trial',
   },
@@ -60,20 +64,32 @@ const PLANS: Plan[] = [
     id: 'scale',
     name: 'Prop Firm Scale',
     tagline: 'High-volume institutional cloud copying for signal rooms & account managers.',
-    monthlyPrice: 119,
-    annualPrice: 95,
-    accounts: 'Up to 50 Connected Accounts',
+    monthlyPrice: 99,
+    annualPrice: 79,
+    accounts: 'Up to 30 Simultaneous Accounts',
+    accountCount: 30,
+    badge: 'Best Value',
     features: [
-      'Up to 50 Simultaneous Cloud Accounts',
-      'All 10+ Platforms + LMax & FXCM FIX API',
+      'Up to 30 Simultaneous Cloud Accounts',
+      'All 10+ Platforms (incl. Tradovate, NinjaTrader, Fortex)',
       'Multi-Master Groups & Reverse Copying',
-      'Sub-10ms Ultra-Low Latency Routing',
-      'Custom REST API & Webhook Triggers',
-      'Dedicated Account Manager & 99.99% SLA',
+      'Sub-20ms Ultra-Low Latency Routing',
+      'Auto Symbol Mapping',
+      'Email & Ticket Support',
     ],
     cta: 'Start 7-Day Free Trial',
   },
 ];
+
+function inferAccountCount(plan: Plan): number {
+  if (plan.accountCount) return plan.accountCount;
+  const n = plan.name.toLowerCase();
+  if (n.includes('starter')) return 2;
+  if (n.includes('pro trader')) return 10;
+  if (n.includes('scale')) return 30;
+  const m = String(plan.accounts || '').match(/(\d+)/);
+  return m ? Number(m[1]) : 10;
+}
 
 const PRICING_QUESTIONS = [
   {
@@ -86,11 +102,11 @@ const PRICING_QUESTIONS = [
   },
   {
     q: 'How many accounts do I need for the trade copier?',
-    a: 'You need at least 2 trading accounts: 1 Master account (signal source, or a TradingView webhook) and 1 or more Slave accounts to receive copied trades. Starter supports up to 3 accounts, Pro Trader up to 15, and Prop Firm Scale up to 50.',
+    a: 'You need at least 2 trading accounts: 1 Master account (signal source) and 1 or more Slave accounts to receive copied trades. Starter includes 2 accounts ($9.50/acct), Pro Trader up to 10 ($4.90/acct), and Prop Firm Scale up to 30 ($3.30/acct).',
   },
   {
     q: 'Does one subscription cover unlimited accounts?',
-    a: 'Each plan includes a dedicated cloud account slot tier (3, 15, or 50 simultaneous accounts) with unlimited Master groups and unlimited trades per day. Need 100+ institutional accounts? Contact us for a custom cluster.',
+    a: 'Each plan includes a dedicated cloud account slot tier (2, 10, or 30 simultaneous accounts) with unlimited trades per day. Need 50+ institutional accounts? Contact us for a custom cluster.',
   },
   {
     q: 'Do you offer refunds?',
@@ -115,7 +131,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
   faqs,
   onSelectPlan,
 }) => {
-  const [billing, setBilling] = useState<'monthly' | 'annual'>('annual');
+  const [billing, setBilling] = useState<'monthly' | 'annual'>('monthly');
   const [openQuestion, setOpenQuestion] = useState<number | null>(0);
   const activePlans = plans && plans.length > 0 ? plans : PLANS;
   const activeFaqs = faqs && faqs.length > 0 ? faqs : PRICING_QUESTIONS;
@@ -181,37 +197,53 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-7 items-stretch">
           {activePlans.map((plan) => {
             const price = billing === 'annual' ? plan.annualPrice : plan.monthlyPrice;
+            const acctCount = inferAccountCount(plan);
+            const perAcct = (price / Math.max(1, acctCount)).toFixed(2);
+            const isScale = plan.id === 'scale' || plan.name.toLowerCase().includes('scale');
             return (
               <div
                 key={plan.id}
-                className={`relative flex flex-col rounded-3xl p-7 sm:p-8 border transition-all duration-300 ${
+                className={`relative flex flex-col rounded-[28px] p-7 sm:p-8 border transition-all duration-300 ${
                   plan.popular
-                    ? 'bg-[#0B1117] text-white border-emerald-500/60 shadow-[0_24px_70px_rgba(16,185,129,0.18)] lg:-translate-y-2'
-                    : 'bg-white dark:bg-[#10141C] text-slate-900 dark:text-white border-slate-200 dark:border-white/10 hover:border-emerald-500/35 shadow-[0_6px_24px_rgba(0,0,0,0.04)]'
+                    ? 'bg-gradient-to-b from-[#0E181D] via-[#0A1116] to-[#080D11] text-white border-emerald-500/65 shadow-[0_28px_80px_rgba(16,185,129,0.20)] lg:-translate-y-3'
+                    : 'bg-white dark:bg-[#10151E] text-slate-900 dark:text-white border-slate-200/90 dark:border-white/10 hover:border-emerald-500/45 shadow-[0_10px_34px_rgba(15,23,42,0.05)] hover:-translate-y-1'
                 }`}
               >
                 {plan.popular && (
-                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 inline-flex items-center gap-1.5 px-4 py-1 rounded-full bg-gradient-to-r from-[#34D399] to-[#10B981] text-slate-950 text-xs font-extrabold uppercase tracking-wider shadow-[0_0_25px_rgba(16,185,129,0.5)]">
+                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 inline-flex items-center gap-1.5 px-4 py-1 rounded-full bg-gradient-to-r from-[#34D399] to-[#10B981] text-slate-950 text-xs font-extrabold uppercase tracking-wider shadow-[0_0_28px_rgba(16,185,129,0.55)] whitespace-nowrap">
                     <Sparkles className="w-3.5 h-3.5" />
                     Most Popular
                   </div>
                 )}
+                {!plan.popular && isScale && (
+                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 inline-flex items-center gap-1.5 px-4 py-1 rounded-full bg-slate-900 dark:bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 text-xs font-extrabold uppercase tracking-wider shadow-md whitespace-nowrap">
+                    Best Value • ${perAcct}/acct
+                  </div>
+                )}
 
-                <div>
-                  <h3 className="text-xl font-extrabold tracking-tight">{plan.name}</h3>
-                  <p
-                    className={`mt-2 text-sm leading-relaxed ${
-                      plan.popular ? 'text-slate-300' : 'text-slate-600 dark:text-slate-400'
-                    }`}
-                  >
-                    {plan.tagline}
-                  </p>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight">
+                      {plan.name}
+                    </h3>
+                    <p
+                      className={`mt-2 text-sm leading-relaxed ${
+                        plan.popular ? 'text-slate-300' : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      {plan.tagline}
+                    </p>
+                  </div>
                 </div>
 
-                {/* Price */}
-                <div className="mt-6 pb-6 border-b border-slate-200/80 dark:border-white/10">
+                {/* Price + Luxury Per-Account Value Strip */}
+                <div
+                  className={`mt-6 pb-6 border-b ${
+                    plan.popular ? 'border-white/12' : 'border-slate-200/80 dark:border-white/10'
+                  }`}
+                >
                   <div className="flex items-baseline gap-1.5">
-                    <span className="text-4xl sm:text-5xl font-extrabold tracking-tight">
+                    <span className="text-4xl sm:text-5xl font-extrabold tracking-tight font-mono">
                       ${price}
                     </span>
                     <span
@@ -222,9 +254,27 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                       / month
                     </span>
                   </div>
-                  <div className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-500">
-                    <Zap className="w-3.5 h-3.5" />
-                    <span>{plan.accounts}</span>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
+                        plan.popular
+                          ? 'bg-emerald-500/18 text-emerald-300 border border-emerald-400/30'
+                          : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20'
+                      }`}
+                    >
+                      <Zap className="w-3.5 h-3.5" />
+                      {acctCount} {acctCount === 2 ? 'Cloud Accounts' : 'Accounts Max'}
+                    </span>
+                    <span
+                      className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-mono font-bold ${
+                        plan.popular
+                          ? 'bg-white/10 text-slate-200'
+                          : 'bg-slate-100 dark:bg-white/8 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      ${perAcct} / account
+                    </span>
                   </div>
                 </div>
 

@@ -20,9 +20,9 @@ interface PlanOption {
 }
 
 const PLAN_OPTIONS: PlanOption[] = [
-  { name: 'Starter', accountsLimit: 3, monthlyUsd: 19, annualUsd: 180 },
-  { name: 'Pro Trader', accountsLimit: 15, monthlyUsd: 49, annualUsd: 468, highlight: 'Most Popular' },
-  { name: 'Prop Firm Scale', accountsLimit: 50, monthlyUsd: 119, annualUsd: 1140 },
+  { name: 'Starter', accountsLimit: 2, monthlyUsd: 19, annualUsd: 180 },
+  { name: 'Pro Trader', accountsLimit: 10, monthlyUsd: 49, annualUsd: 468, highlight: 'Most Popular' },
+  { name: 'Prop Firm Scale', accountsLimit: 30, monthlyUsd: 99, annualUsd: 948, highlight: 'Best Value' },
 ];
 
 declare global {
@@ -278,7 +278,7 @@ export const PayPalCheckoutModal: React.FC<PayPalCheckoutModalProps> = ({
                   <span className="text-xs font-sans font-normal text-slate-400">/mo</span>
                 </div>
                 <div className="mt-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                  Up to {p.accountsLimit} accounts
+                  {p.accountsLimit} accounts • ${(price / p.accountsLimit).toFixed(2)}/acct
                 </div>
               </button>
             );

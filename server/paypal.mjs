@@ -6,21 +6,21 @@
 export const PLAN_CATALOG = {
   Starter: {
     name: 'Starter',
-    accountsLimit: 3,
+    accountsLimit: 2,
     monthlyUsd: 19,
     annualUsd: 180, // $15/mo billed annually
   },
   'Pro Trader': {
     name: 'Pro Trader',
-    accountsLimit: 15,
+    accountsLimit: 10,
     monthlyUsd: 49,
     annualUsd: 468, // $39/mo billed annually
   },
   'Prop Firm Scale': {
     name: 'Prop Firm Scale',
-    accountsLimit: 50,
-    monthlyUsd: 119,
-    annualUsd: 1140, // $95/mo billed annually
+    accountsLimit: 30,
+    monthlyUsd: 99,
+    annualUsd: 948, // $79/mo billed annually
   },
 };
 

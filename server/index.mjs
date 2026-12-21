@@ -492,7 +492,7 @@ const server = http.createServer(async (req, res) => {
       const trialDays = Number(db.settings?.trialDays) || 7;
       const now = Date.now();
       const trialEndsAt = new Date(now + trialDays * 24 * 60 * 60 * 1000).toISOString();
-      const planLimits = { Starter: 3, 'Pro Trader': 15, 'Prop Firm Scale': 50 };
+      const planLimits = { Starter: 2, 'Pro Trader': 10, 'Prop Firm Scale': 30 };
 
       const newUser = {
         id: `usr-${Date.now()}`,
@@ -580,7 +580,7 @@ const server = http.createServer(async (req, res) => {
       }
       const body = await readBody(req);
       const nextPlan = String(body.plan || 'Pro Trader');
-      const planLimits = { Starter: 3, 'Pro Trader': 15, 'Prop Firm Scale': 50 };
+      const planLimits = { Starter: 2, 'Pro Trader': 10, 'Prop Firm Scale': 30 };
       if (planLimits[nextPlan]) {
         user.plan = nextPlan;
         user.accountsLimit =
@@ -1175,7 +1175,7 @@ const server = http.createServer(async (req, res) => {
 
       if (pathname === '/api/admin/users' && method === 'POST') {
         const body = await readBody(req);
-        const planLimits = { Starter: 3, 'Pro Trader': 15, 'Prop Firm Scale': 50 };
+        const planLimits = { Starter: 2, 'Pro Trader': 10, 'Prop Firm Scale': 30 };
         const planMrr = { Starter: 19, 'Pro Trader': 49, 'Prop Firm Scale': 119 };
         const plan = body.plan || 'Pro Trader';
         const status = body.status || 'Active';
@@ -1204,7 +1204,7 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 200, { ok: true });
         }
         const body = await readBody(req);
-        const planLimits = { Starter: 3, 'Pro Trader': 15, 'Prop Firm Scale': 50 };
+        const planLimits = { Starter: 2, 'Pro Trader': 10, 'Prop Firm Scale': 30 };
         const planMrr = { Starter: 19, 'Pro Trader': 49, 'Prop Firm Scale': 119 };
         db.users = db.users.map((u) => {
           if (u.id !== id) return u;
