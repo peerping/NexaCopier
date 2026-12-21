@@ -39,6 +39,70 @@ declare global {
   }
 }
 
+interface CachedPayPalConfig {
+  enabled: boolean;
+  clientId: string;
+  mode: 'live' | 'sandbox';
+}
+
+let cachedPayPalConfig: CachedPayPalConfig | null = null;
+let configPromise: Promise<CachedPayPalConfig> | null = null;
+let sdkLoadPromise: Promise<boolean> | null = null;
+
+function fetchPayPalConfigCached(): Promise<CachedPayPalConfig> {
+  if (cachedPayPalConfig) return Promise.resolve(cachedPayPalConfig);
+  if (configPromise) return configPromise;
+  configPromise = fetch('/api/payments/config')
+    .then((r) => r.json())
+    .then((json) => {
+      const cfg: CachedPayPalConfig = {
+        enabled: Boolean(json?.paypalEnabled && json?.paypalClientId),
+        clientId: String(json?.paypalClientId || ''),
+        mode: json?.paypalMode === 'sandbox' ? 'sandbox' : 'live',
+      };
+      cachedPayPalConfig = cfg;
+      if (cfg.enabled && cfg.clientId) {
+        preloadPayPalSdk(cfg.clientId);
+      }
+      return cfg;
+    })
+    .catch(() => ({ enabled: false, clientId: '', mode: 'live' as const }));
+  return configPromise;
+}
+
+function preloadPayPalSdk(clientId: string): Promise<boolean> {
+  if (!clientId) return Promise.resolve(false);
+  if (window.paypal) return Promise.resolve(true);
+  if (sdkLoadPromise) return sdkLoadPromise;
+
+  sdkLoadPromise = new Promise((resolve) => {
+    const existing = document.getElementById('nexa-paypal-sdk') as HTMLScriptElement | null;
+    if (existing && existing.dataset.clientId === clientId) {
+      if (window.paypal) return resolve(true);
+      existing.addEventListener('load', () => resolve(true), { once: true });
+      existing.addEventListener('error', () => resolve(false), { once: true });
+      return;
+    }
+    if (existing) existing.remove();
+
+    const script = document.createElement('script');
+    script.id = 'nexa-paypal-sdk';
+    script.dataset.clientId = clientId;
+    script.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(
+      clientId
+    )}&currency=USD&intent=capture&disable-funding=paylater,venmo`;
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => {
+      sdkLoadPromise = null;
+      resolve(false);
+    };
+    document.body.appendChild(script);
+  });
+
+  return sdkLoadPromise;
+}
+
 export const PayPalCheckoutModal: React.FC<PayPalCheckoutModalProps> = ({
   open,
   initialPlan,
@@ -49,11 +113,11 @@ export const PayPalCheckoutModal: React.FC<PayPalCheckoutModalProps> = ({
 }) => {
   const [selectedPlan, setSelectedPlan] = useState<PlanOption['name']>('Pro Trader');
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
-  const [configLoading, setConfigLoading] = useState(true);
-  const [paypalEnabled, setPaypalEnabled] = useState(false);
-  const [paypalClientId, setPaypalClientId] = useState('');
-  const [paypalMode, setPaypalMode] = useState<'live' | 'sandbox'>('live');
-  const [sdkReady, setSdkReady] = useState(false);
+  const [configLoading, setConfigLoading] = useState(!cachedPayPalConfig);
+  const [paypalEnabled, setPaypalEnabled] = useState(Boolean(cachedPayPalConfig?.enabled));
+  const [paypalClientId, setPaypalClientId] = useState(cachedPayPalConfig?.clientId || '');
+  const [paypalMode, setPaypalMode] = useState<'live' | 'sandbox'>(cachedPayPalConfig?.mode || 'live');
+  const [sdkReady, setSdkReady] = useState(Boolean(typeof window !== 'undefined' && window.paypal));
   const [buttonsRendered, setButtonsRendered] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -68,66 +132,57 @@ export const PayPalCheckoutModal: React.FC<PayPalCheckoutModalProps> = ({
   billingCycleRef.current = billingCycle;
   onUpgradedRef.current = onUpgraded;
 
+  // Warm up PayPal config & SDK in the background as soon as the user is signed in (0ms wait when opening modal!)
+  useEffect(() => {
+    if (!authToken) return;
+    let cancelled = false;
+    fetchPayPalConfigCached().then((cfg) => {
+      if (cancelled) return;
+      setPaypalEnabled(cfg.enabled);
+      setPaypalClientId(cfg.clientId);
+      setPaypalMode(cfg.mode);
+      setConfigLoading(false);
+      if (cfg.enabled && cfg.clientId) {
+        preloadPayPalSdk(cfg.clientId).then((ok) => {
+          if (!cancelled && ok) setSdkReady(true);
+        });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [authToken]);
+
   useEffect(() => {
     if (initialPlan === 'Starter' || initialPlan === 'Pro Trader' || initialPlan === 'Prop Firm Scale') {
       setSelectedPlan(initialPlan);
     }
   }, [initialPlan, open]);
 
-  // Fetch public PayPal config from backend
+  // Reset transient error/success state when modal opens
   useEffect(() => {
     if (!open) return;
-    let cancelled = false;
-    setConfigLoading(true);
     setErrorMsg(null);
     setSuccessMsg(null);
-
-    fetch('/api/payments/config')
-      .then((r) => r.json())
-      .then((json) => {
-        if (cancelled) return;
-        setPaypalEnabled(Boolean(json?.paypalEnabled && json?.paypalClientId));
-        setPaypalClientId(String(json?.paypalClientId || ''));
-        setPaypalMode(json?.paypalMode === 'sandbox' ? 'sandbox' : 'live');
-      })
-      .catch(() => {
-        if (!cancelled) setPaypalEnabled(false);
-      })
-      .finally(() => {
-        if (!cancelled) setConfigLoading(false);
+    if (!cachedPayPalConfig) {
+      setConfigLoading(true);
+      fetchPayPalConfigCached().then((cfg) => {
+        setPaypalEnabled(cfg.enabled);
+        setPaypalClientId(cfg.clientId);
+        setPaypalMode(cfg.mode);
+        setConfigLoading(false);
+        if (cfg.enabled && cfg.clientId) {
+          preloadPayPalSdk(cfg.clientId).then((ok) => {
+            if (ok) setSdkReady(true);
+          });
+        }
       });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [open]);
-
-  // Dynamically load PayPal JS SDK when Client ID is available
-  useEffect(() => {
-    if (!open || !paypalEnabled || !paypalClientId) {
-      setSdkReady(false);
-      return;
+    } else if (paypalEnabled && paypalClientId && !sdkReady) {
+      preloadPayPalSdk(paypalClientId).then((ok) => {
+        if (ok) setSdkReady(true);
+      });
     }
-
-    const existingScript = document.getElementById('nexa-paypal-sdk') as HTMLScriptElement | null;
-    if (existingScript && window.paypal && existingScript.dataset.clientId === paypalClientId) {
-      setSdkReady(true);
-      return;
-    }
-    if (existingScript) existingScript.remove();
-
-    setSdkReady(false);
-    const script = document.createElement('script');
-    script.id = 'nexa-paypal-sdk';
-    script.dataset.clientId = paypalClientId;
-    script.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(
-      paypalClientId
-    )}&currency=USD&intent=capture`;
-    script.async = true;
-    script.onload = () => setSdkReady(true);
-    script.onerror = () => setErrorMsg('Could not load PayPal Checkout SDK. Please check your network.');
-    document.body.appendChild(script);
-  }, [open, paypalEnabled, paypalClientId]);
+  }, [open, paypalEnabled, paypalClientId, sdkReady]);
 
   // Render official PayPal Buttons cleanly once config + SDK + container are mounted
   // Uses refs for selectedPlan, billingCycle, and onUpgraded so switching plans NEVER tears down or blanks the PayPal buttons!
@@ -380,14 +435,19 @@ export const PayPalCheckoutModal: React.FC<PayPalCheckoutModalProps> = ({
                 <span>{processing ? 'Activating your upgraded plan...' : 'Loading PayPal Checkout...'}</span>
               </div>
             ) : paypalEnabled ? (
-              <div className="rounded-2xl bg-white p-3 border border-slate-200 relative min-h-[110px]">
+              <div className="rounded-2xl bg-white p-3.5 border border-slate-200 relative min-h-[124px] overflow-hidden">
                 {!buttonsRendered && (
-                  <div className="flex items-center justify-center gap-2 py-6 text-xs font-semibold text-slate-500">
-                    <Loader2 className="w-4 h-4 animate-spin text-emerald-500" />
-                    <span>Loading PayPal &amp; Card buttons...</span>
+                  <div className="absolute inset-0 p-3.5 flex flex-col justify-center gap-2.5 bg-white z-10">
+                    <div className="h-11 rounded-lg bg-slate-100 animate-pulse" />
+                    <div className="h-11 rounded-lg bg-slate-100 animate-pulse" />
                   </div>
                 )}
-                <div ref={buttonsContainerRef} />
+                <div
+                  ref={buttonsContainerRef}
+                  className={`transition-opacity duration-300 ${
+                    buttonsRendered ? 'opacity-100' : 'opacity-0'
+                  }`}
+                />
               </div>
             ) : (
               <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 text-xs sm:text-sm text-amber-800 dark:text-amber-200">
