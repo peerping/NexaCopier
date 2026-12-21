@@ -58,11 +58,32 @@ export const BlogView: React.FC<BlogViewProps> = ({
           </nav>
 
           {/* Main Article */}
-          <article className="rounded-3xl bg-white dark:bg-[#0D1118] border border-slate-200 dark:border-white/10 p-6 sm:p-10 shadow-sm">
+          <article className="rounded-3xl bg-white dark:bg-[#0D1118] border border-slate-200 dark:border-white/10 overflow-hidden shadow-sm">
+            {activePost.bannerImage && (
+              <div className="relative aspect-[16/9] w-full overflow-hidden bg-slate-900">
+                <img
+                  src={activePost.bannerImage}
+                  alt={activePost.bannerAlt || activePost.title}
+                  width={1200}
+                  height={675}
+                  fetchPriority="high"
+                  decoding="async"
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-slate-950/15 to-transparent" />
+                <span className="absolute bottom-4 left-6 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500 text-slate-950 shadow-lg">
+                  {activePost.tag}
+                </span>
+              </div>
+            )}
+
+            <div className="p-6 sm:p-10">
             <div className="flex flex-wrap items-center gap-3 text-xs mb-4">
-              <span className="px-3 py-1 rounded-full font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                {activePost.tag}
-              </span>
+              {!activePost.bannerImage && (
+                <span className="px-3 py-1 rounded-full font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                  {activePost.tag}
+                </span>
+              )}
               <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400">
                 <Clock className="w-3.5 h-3.5" />
                 {activePost.readTime}
@@ -135,6 +156,7 @@ export const BlogView: React.FC<BlogViewProps> = ({
                 <ArrowRight className="w-4 h-4" />
               </a>
             </div>
+            </div>
           </article>
 
           {/* Related Articles */}
@@ -189,19 +211,44 @@ export const BlogView: React.FC<BlogViewProps> = ({
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-7">
           {allPosts.map((article) => (
             <a
               key={article.slug}
               href={`/blog/${article.slug}`}
               onClick={(e) => handleLink(e, `/blog/${article.slug}`)}
-              className="group flex flex-col rounded-2xl bg-white dark:bg-[#0D1118] border border-slate-200 dark:border-white/10 hover:border-emerald-500/45 p-6 shadow-sm hover:shadow-[0_12px_32px_rgba(16,185,129,0.12)] transition-all"
+              className="group flex flex-col rounded-2xl bg-white dark:bg-[#0D1118] border border-slate-200 dark:border-white/10 hover:border-emerald-500/45 overflow-hidden shadow-sm hover:shadow-[0_14px_36px_rgba(16,185,129,0.14)] transition-all"
             >
-              <div className="flex items-center justify-between text-xs mb-4">
-                <span className="px-2.5 py-1 rounded-full font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                  {article.tag}
-                </span>
-                <span className="inline-flex items-center gap-1 text-slate-500">
+              {article.bannerImage && (
+                <div className="relative aspect-[16/9] w-full overflow-hidden bg-slate-900">
+                  <img
+                    src={article.bannerImage}
+                    alt={article.bannerAlt || article.title}
+                    width={1200}
+                    height={675}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/65 via-transparent to-transparent" />
+                  <span className="absolute bottom-3 left-3 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500 text-slate-950 shadow">
+                    {article.tag}
+                  </span>
+                </div>
+              )}
+              <div className="flex flex-col flex-1 p-6">
+              <div className="flex items-center justify-between text-xs mb-3">
+                {!article.bannerImage ? (
+                  <span className="px-2.5 py-1 rounded-full font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                    {article.tag}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400">
+                    <Calendar className="w-3.5 h-3.5" />
+                    {article.date}
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400">
                   <Clock className="w-3.5 h-3.5" />
                   {article.readTime}
                 </span>
@@ -215,6 +262,7 @@ export const BlogView: React.FC<BlogViewProps> = ({
               <div className="mt-5 pt-4 border-t border-slate-100 dark:border-white/8 flex items-center justify-between text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                 <span>Read full guide</span>
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              </div>
               </div>
             </a>
           ))}
