@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Header, ActiveView } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { PlatformsMarquee } from './components/PlatformsMarquee';
@@ -9,17 +9,30 @@ import { PricingSection } from './components/PricingSection';
 import { HaveQuestionsSection } from './components/HaveQuestionsSection';
 import { TestimonialsMarquee } from './components/TestimonialsMarquee';
 import { Footer } from './components/Footer';
-import { CockpitView } from './components/CockpitView';
-import { BlogView } from './components/BlogView';
-import { AuthModal, AuthUserProfile } from './components/AuthModal';
-import { PayPalCheckoutModal } from './components/PayPalCheckoutModal';
-import { LegalPageView, LegalSlug } from './components/LegalPageView';
+import type { AuthUserProfile } from './components/AuthModal';
+import type { LegalSlug } from './components/LegalPageView';
 import { BLOG_POSTS, BlogPost } from './data/blogPosts';
-import {
-  AdminPanelView,
-  AdminPlan,
-  FaqItem,
-} from './components/AdminPanelView';
+import type { AdminPlan, FaqItem } from './components/AdminPanelView';
+
+// Route & modal code splitting: keeps homepage initial JS ultra-fast
+const CockpitView = lazy(() =>
+  import('./components/CockpitView').then((m) => ({ default: m.CockpitView }))
+);
+const AdminPanelView = lazy(() =>
+  import('./components/AdminPanelView').then((m) => ({ default: m.AdminPanelView }))
+);
+const BlogView = lazy(() =>
+  import('./components/BlogView').then((m) => ({ default: m.BlogView }))
+);
+const LegalPageView = lazy(() =>
+  import('./components/LegalPageView').then((m) => ({ default: m.LegalPageView }))
+);
+const AuthModal = lazy(() =>
+  import('./components/AuthModal').then((m) => ({ default: m.AuthModal }))
+);
+const PayPalCheckoutModal = lazy(() =>
+  import('./components/PayPalCheckoutModal').then((m) => ({ default: m.PayPalCheckoutModal }))
+);
 
 const LEGAL_SLUGS: LegalSlug[] = [
   'privacy-policy',
@@ -355,40 +368,49 @@ export function App() {
         </div>
       )}
 
-      {isCockpitAuthed && (
-        <CockpitView
-          theme={theme}
-          onToggleTheme={handleToggleTheme}
-          onBackHome={(hash) => navigatePath(hash ? `/${hash}` : '/')}
-          userEmail={userEmail}
-          authToken={authToken}
-          authUser={authUser}
-          onOpenAuth={(mode) => handleOpenAuth(mode)}
-          onOpenUpgrade={(planName) => setCheckoutPlan(planName || authUser?.plan || 'Pro Trader')}
-          onLogout={handleLogout}
-        />
-      )}
+      <Suspense
+        fallback={
+          <div className="min-h-screen flex flex-col items-center justify-center gap-3 pt-20">
+            <div className="w-8 h-8 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin" />
+            <p className="text-sm text-slate-500 dark:text-slate-400">Loading NexaCopier...</p>
+          </div>
+        }
+      >
+        {isCockpitAuthed && (
+          <CockpitView
+            theme={theme}
+            onToggleTheme={handleToggleTheme}
+            onBackHome={(hash) => navigatePath(hash ? `/${hash}` : '/')}
+            userEmail={userEmail}
+            authToken={authToken}
+            authUser={authUser}
+            onOpenAuth={(mode) => handleOpenAuth(mode)}
+            onOpenUpgrade={(planName) => setCheckoutPlan(planName || authUser?.plan || 'Pro Trader')}
+            onLogout={handleLogout}
+          />
+        )}
 
-      {isAdmin && (
-        <AdminPanelView
-          theme={theme}
-          onToggleTheme={handleToggleTheme}
-          onNavigatePath={navigatePath}
-          onContentChanged={fetchPublicContent}
-        />
-      )}
+        {isAdmin && (
+          <AdminPanelView
+            theme={theme}
+            onToggleTheme={handleToggleTheme}
+            onNavigatePath={navigatePath}
+            onContentChanged={fetchPublicContent}
+          />
+        )}
 
-      {isBlog && (
-        <BlogView
-          posts={liveBlogPosts}
-          articleSlug={blogSlugMatch}
-          onNavigatePath={navigatePath}
-        />
-      )}
+        {isBlog && (
+          <BlogView
+            posts={liveBlogPosts}
+            articleSlug={blogSlugMatch}
+            onNavigatePath={navigatePath}
+          />
+        )}
 
-      {activeLegalSlug && (
-        <LegalPageView slug={activeLegalSlug} onNavigatePath={navigatePath} />
-      )}
+        {activeLegalSlug && (
+          <LegalPageView slug={activeLegalSlug} onNavigatePath={navigatePath} />
+        )}
+      </Suspense>
 
       {!isCockpitAuthed && !isAdmin && (
         <Footer
@@ -397,31 +419,37 @@ export function App() {
         />
       )}
 
-      <AuthModal
-        mode={authMode}
-        selectedPlan={selectedPlan}
-        notice={authNotice}
-        onClose={() => {
-          setAuthMode(null);
-          setAuthNotice(null);
-        }}
-        onSwitchMode={(mode) => setAuthMode(mode)}
-        onSuccess={handleAuthSuccess}
-      />
+      <Suspense fallback={null}>
+        {authMode && (
+          <AuthModal
+            mode={authMode}
+            selectedPlan={selectedPlan}
+            notice={authNotice}
+            onClose={() => {
+              setAuthMode(null);
+              setAuthNotice(null);
+            }}
+            onSwitchMode={(mode) => setAuthMode(mode)}
+            onSuccess={handleAuthSuccess}
+          />
+        )}
 
-      <PayPalCheckoutModal
-        open={Boolean(checkoutPlan)}
-        initialPlan={checkoutPlan || 'Pro Trader'}
-        authToken={authToken}
-        authUser={authUser}
-        onClose={() => setCheckoutPlan(null)}
-        onUpgraded={(updatedUser) => {
-          setAuthUser(updatedUser);
-          if (currentPath !== '/cockpit') {
-            navigatePath('/cockpit');
-          }
-        }}
-      />
+        {(checkoutPlan || authToken) && (
+          <PayPalCheckoutModal
+            open={Boolean(checkoutPlan)}
+            initialPlan={checkoutPlan || 'Pro Trader'}
+            authToken={authToken}
+            authUser={authUser}
+            onClose={() => setCheckoutPlan(null)}
+            onUpgraded={(updatedUser) => {
+              setAuthUser(updatedUser);
+              if (currentPath !== '/cockpit') {
+                navigatePath('/cockpit');
+              }
+            }}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }
