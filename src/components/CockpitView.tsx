@@ -43,6 +43,7 @@ interface CockpitViewProps {
   authToken?: string | null;
   authUser?: AuthUserProfile | null;
   onOpenAuth: (mode: 'register' | 'login') => void;
+  onOpenUpgrade?: (planName?: string) => void;
   onLogout: () => void;
 }
 
@@ -56,6 +57,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
   userEmail,
   authToken,
   authUser,
+  onOpenUpgrade,
   onLogout,
 }) => {
   const [sidebarExpanded, setSidebarExpanded] = useState(true);
@@ -1614,11 +1616,16 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                 type="button"
                 onClick={() => {
                   setTrialModalOpen(false);
-                  onBackHome('#pricing');
+                  setUpgradePromptMsg(null);
+                  if (onOpenUpgrade) {
+                    onOpenUpgrade(authUser?.plan || 'Pro Trader');
+                  } else {
+                    onBackHome('#pricing');
+                  }
                 }}
                 className="cursor-pointer flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-[#34D399] to-[#10B981] text-slate-950 font-bold text-sm"
               >
-                Change / Upgrade Plan
+                Upgrade Plan (PayPal)
               </button>
               <button
                 type="button"
@@ -1639,7 +1646,13 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
         authToken={authToken}
         onClose={() => setAddModalRole(null)}
         onAccountAdded={handleAccountAdded}
-        onUpgradePlan={() => onBackHome('#pricing')}
+        onUpgradePlan={() => {
+          if (onOpenUpgrade) {
+            onOpenUpgrade(authUser?.plan || 'Pro Trader');
+          } else {
+            onBackHome('#pricing');
+          }
+        }}
       />
 
       <CopySettingsModal

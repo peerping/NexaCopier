@@ -11,6 +11,7 @@ import { Footer } from './components/Footer';
 import { CockpitView } from './components/CockpitView';
 import { BlogView } from './components/BlogView';
 import { AuthModal, AuthUserProfile } from './components/AuthModal';
+import { PayPalCheckoutModal } from './components/PayPalCheckoutModal';
 import { LegalPageView, LegalSlug } from './components/LegalPageView';
 import { BLOG_POSTS, BlogPost } from './data/blogPosts';
 import {
@@ -38,6 +39,7 @@ export function App() {
   const [authMode, setAuthMode] = useState<'register' | 'login' | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
+  const [checkoutPlan, setCheckoutPlan] = useState<string | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(() =>
     localStorage.getItem('nexa_user_token')
   );
@@ -164,25 +166,11 @@ export function App() {
   };
 
   const handleSelectPlanOrTrial = async (planName?: string) => {
-    // If user is ALREADY logged in, never show Login/Register popup a second time!
+    // If user is ALREADY logged in, open PayPal Checkout directly for paid plan upgrades (or go to Cockpit for trial)
     if (authToken && authUser) {
       if (planName && planName !== '7-Day Free Trial') {
-        try {
-          const res = await fetch('/api/auth/plan', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${authToken}`,
-            },
-            body: JSON.stringify({ plan: planName }),
-          });
-          const json = await res.json();
-          if (json?.ok && json.user) {
-            setAuthUser(json.user);
-          }
-        } catch {
-          // Keep navigating to cockpit
-        }
+        setCheckoutPlan(planName);
+        return;
       }
       navigatePath('/cockpit');
       return;
@@ -371,6 +359,7 @@ export function App() {
           authToken={authToken}
           authUser={authUser}
           onOpenAuth={(mode) => handleOpenAuth(mode)}
+          onOpenUpgrade={(planName) => setCheckoutPlan(planName || authUser?.plan || 'Pro Trader')}
           onLogout={handleLogout}
         />
       )}
@@ -413,6 +402,20 @@ export function App() {
         }}
         onSwitchMode={(mode) => setAuthMode(mode)}
         onSuccess={handleAuthSuccess}
+      />
+
+      <PayPalCheckoutModal
+        open={Boolean(checkoutPlan)}
+        initialPlan={checkoutPlan || 'Pro Trader'}
+        authToken={authToken}
+        authUser={authUser}
+        onClose={() => setCheckoutPlan(null)}
+        onUpgraded={(updatedUser) => {
+          setAuthUser(updatedUser);
+          if (currentPath !== '/cockpit') {
+            navigatePath('/cockpit');
+          }
+        }}
       />
     </div>
   );

@@ -28,6 +28,12 @@ import {
   readVpsMt4NodeState,
   appendVpsMt4NodeCommand,
 } from './vpsMt4Runner.mjs';
+import {
+  PLAN_CATALOG,
+  resolvePayPalConfig,
+  createPayPalOrder,
+  capturePayPalOrder,
+} from './paypal.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -584,6 +590,115 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, {
         ok: true,
         user: sanitizeUser(user),
+      });
+    }
+
+    // =================================================================
+    // PAYMENT GATEWAYS: PAYPAL ORDERS v2 (LIVE/SANDBOX) + STRIPE-READY
+    // =================================================================
+    if (pathname === '/api/payments/config' && method === 'GET') {
+      const pp = resolvePayPalConfig(db.settings);
+      return sendJson(res, 200, {
+        ok: true,
+        paypalEnabled: pp.enabled,
+        paypalClientId: pp.enabled ? pp.clientId : '',
+        paypalMode: pp.mode,
+        stripeEnabled: Boolean(db.settings?.stripePublishableKey && db.settings?.stripeSecretKey),
+        plans: PLAN_CATALOG,
+      });
+    }
+
+    if (pathname === '/api/payments/paypal/create-order' && method === 'POST') {
+      const user = getAuthenticatedUser(req, db);
+      if (!user) {
+        return sendJson(res, 401, { ok: false, error: 'Please sign in before upgrading your plan.' });
+      }
+      const pp = resolvePayPalConfig(db.settings);
+      if (!pp.enabled) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'PayPal is not configured yet. Add your PayPal Client ID and Secret in /admin → Settings.',
+        });
+      }
+      const body = await readBody(req);
+      const planName = String(body.plan || 'Pro Trader');
+      const billingCycle = body.billingCycle === 'annual' ? 'annual' : 'monthly';
+      const origin = req.headers.origin || 'https://nexacopier.com';
+      const order = await createPayPalOrder({
+        config: pp,
+        planName,
+        billingCycle,
+        userEmail: user.email,
+        returnUrl: `${origin}/cockpit?paypal=success`,
+        cancelUrl: `${origin}/cockpit?paypal=cancel`,
+      });
+      return sendJson(res, 200, { ok: true, ...order });
+    }
+
+    if (pathname === '/api/payments/paypal/capture-order' && method === 'POST') {
+      const user = getAuthenticatedUser(req, db);
+      if (!user) {
+        return sendJson(res, 401, { ok: false, error: 'Unauthorized' });
+      }
+      const pp = resolvePayPalConfig(db.settings);
+      if (!pp.enabled) {
+        return sendJson(res, 400, { ok: false, error: 'PayPal is not configured.' });
+      }
+      const body = await readBody(req);
+      const orderId = String(body.orderId || '').trim();
+      if (!orderId) {
+        return sendJson(res, 400, { ok: false, error: 'Missing PayPal orderId.' });
+      }
+
+      const captured = await capturePayPalOrder({ config: pp, orderId });
+      if (captured.status !== 'COMPLETED') {
+        return sendJson(res, 400, {
+          ok: false,
+          error: `PayPal payment status is ${captured.status}. Please try again.`,
+        });
+      }
+
+      const planKey = PLAN_CATALOG[captured.planName]
+        ? captured.planName
+        : PLAN_CATALOG[body.plan]
+        ? body.plan
+        : 'Pro Trader';
+      const planSpec = PLAN_CATALOG[planKey];
+      const isAnnual = captured.billingCycle === 'annual' || body.billingCycle === 'annual';
+
+      user.plan = planSpec.name;
+      user.status = 'Active';
+      user.billing = isAnnual ? 'Annual (PayPal)' : 'Monthly (PayPal)';
+      user.paymentRequired = false;
+      user.accountsLimit = planSpec.accountsLimit;
+      user.mrr = isAnnual ? Math.round(planSpec.annualUsd / 12) : planSpec.monthlyUsd;
+      user.lastPaymentAt = new Date().toISOString();
+
+      if (!Array.isArray(db.payments)) db.payments = [];
+      db.payments.unshift({
+        id: `pay-${Date.now()}`,
+        gateway: 'PayPal',
+        orderId: captured.orderId,
+        captureId: captured.captureId,
+        userId: user.id,
+        userEmail: user.email,
+        payerEmail: captured.payerEmail,
+        plan: planSpec.name,
+        billingCycle: isAnnual ? 'annual' : 'monthly',
+        amountUsd: captured.amountUsd || (isAnnual ? planSpec.annualUsd : planSpec.monthlyUsd),
+        currency: captured.currency || 'USD',
+        status: 'Completed',
+        createdAt: new Date().toISOString(),
+      });
+      if (db.payments.length > 200) db.payments = db.payments.slice(0, 200);
+
+      saveDb(db);
+
+      return sendJson(res, 200, {
+        ok: true,
+        user: sanitizeUser(user),
+        payment: db.payments[0],
+        message: `Payment successful! Upgraded to ${planSpec.name} (up to ${planSpec.accountsLimit} accounts).`,
       });
     }
 
