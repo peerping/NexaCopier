@@ -238,7 +238,8 @@ export function App() {
 
   // Dynamic SEO <title> and <meta name="description"> per URL route
   useEffect(() => {
-    let title = 'NexaCopier.com — Complete Cloud Trade Copier SaaS';
+    let title =
+      'NexaCopier.com — Complete Cloud Trade Copier for MT4, MT5, cTrader, DXtrade, Tradovate, NinjaTrader, Fortex, TradingView & more';
     let desc =
       'One Trade. Every Account. Connected Instantly. Cloud Trade Copier for MT4, MT5, cTrader, DXtrade, Tradovate, NinjaTrader, Fortex, TradingView & more.';
 
