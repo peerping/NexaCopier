@@ -114,6 +114,14 @@ interface AdminInquiry {
   replies?: InquiryReply[];
 }
 
+interface AdminTeamMember {
+  id: string;
+  name: string;
+  email: string;
+  role: 'Super Admin' | 'Admin' | 'Support Manager';
+  createdAt: string;
+}
+
 interface OverviewResponse {
   stats: {
     totalUsers: number;
@@ -133,6 +141,8 @@ interface OverviewResponse {
   blog: BlogPost[];
   pricingFaqs: FaqItem[];
   generalFaqs: FaqItem[];
+  admins?: AdminTeamMember[];
+  primaryAdminEmail?: string;
 }
 
 type AdminTab =
@@ -392,6 +402,44 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [openReplyId, setOpenReplyId] = useState<string | null>(null);
   const [sendingReplyId, setSendingReplyId] = useState<string | null>(null);
+  const [newAdminForm, setNewAdminForm] = useState({
+    name: '',
+    email: '',
+    password: '',
+    role: 'Admin' as AdminTeamMember['role'],
+  });
+  const [creatingAdmin, setCreatingAdmin] = useState(false);
+
+  const handleCreateAdmin = async () => {
+    if (!newAdminForm.email.trim() || newAdminForm.password.length < 6) {
+      notify('Enter a valid email and password (min 6 characters)');
+      return;
+    }
+    setCreatingAdmin(true);
+    try {
+      const res = await apiFetch('/api/admin/admins', {
+        method: 'POST',
+        body: JSON.stringify(newAdminForm),
+      });
+      if (!res?.ok) {
+        notify(res?.error || 'Could not create admin');
+        return;
+      }
+      setNewAdminForm({ name: '', email: '', password: '', role: 'Admin' });
+      await loadOverview();
+      notify(res.message || 'New admin created!');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not create admin');
+    } finally {
+      setCreatingAdmin(false);
+    }
+  };
+
+  const handleDeleteAdmin = async (id: string) => {
+    await apiFetch(`/api/admin/admins/${id}`, { method: 'DELETE' });
+    await loadOverview();
+    notify('Admin account removed');
+  };
 
   const handleUpdateInquiry = async (id: string, status: AdminInquiry['status']) => {
     await apiFetch(`/api/admin/inquiries/${id}`, {
@@ -2282,6 +2330,116 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   </div>
                 </div>
               </div>
+              {/* Admin Team & Access (Add / Remove Additional Admins) */}
+              <div className="pt-4 border-t border-slate-200 dark:border-white/10 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-extrabold">Admin Team &amp; Access</h2>
+                    <p className="text-xs text-slate-400">
+                      Add additional admins so your team can log into /admin with their own email &amp; password.
+                    </p>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-500">
+                    {1 + (data?.admins?.length || 0)} Admin{1 + (data?.admins?.length || 0) === 1 ? '' : 's'}
+                  </span>
+                </div>
+
+                {/* Current Admins List */}
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200/80 dark:border-white/10 px-4 py-3">
+                    <div>
+                      <div className="text-sm font-bold">Primary Super Admin</div>
+                      <div className="text-xs font-mono text-slate-400">
+                        {data?.primaryAdminEmail || 'admin@nexacopier.com'}
+                      </div>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                      Super Admin • Protected
+                    </span>
+                  </div>
+
+                  {(data?.admins || []).map((adm) => (
+                    <div
+                      key={adm.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200/80 dark:border-white/10 px-4 py-3"
+                    >
+                      <div>
+                        <div className="text-sm font-bold">{adm.name}</div>
+                        <div className="text-xs font-mono text-slate-400">
+                          {adm.email} • Added {adm.createdAt}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-200/80 dark:bg-white/10 text-slate-700 dark:text-slate-200">
+                          {adm.role}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAdmin(adm.id)}
+                          className="cursor-pointer p-1.5 text-slate-400 hover:text-rose-500 transition"
+                          title="Remove admin"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Add New Admin Form */}
+                <div className="rounded-xl bg-slate-50/70 dark:bg-[#080D0F]/80 border border-dashed border-emerald-500/35 p-4 space-y-3">
+                  <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                    + Add Another Admin
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      placeholder="Full Name (e.g. Support Lead)"
+                      value={newAdminForm.name}
+                      onChange={(e) => setNewAdminForm({ ...newAdminForm, name: e.target.value })}
+                      className="rounded-xl bg-white dark:bg-[#0C1017] border border-slate-200 dark:border-white/10 px-3.5 py-2 text-sm"
+                    />
+                    <input
+                      type="email"
+                      placeholder="Admin Email (e.g. team@nexacopier.com)"
+                      value={newAdminForm.email}
+                      onChange={(e) => setNewAdminForm({ ...newAdminForm, email: e.target.value })}
+                      className="rounded-xl bg-white dark:bg-[#0C1017] border border-slate-200 dark:border-white/10 px-3.5 py-2 text-sm"
+                    />
+                    <input
+                      type="password"
+                      placeholder="Password (min 6 characters)"
+                      value={newAdminForm.password}
+                      onChange={(e) => setNewAdminForm({ ...newAdminForm, password: e.target.value })}
+                      className="rounded-xl bg-white dark:bg-[#0C1017] border border-slate-200 dark:border-white/10 px-3.5 py-2 text-sm"
+                    />
+                    <select
+                      value={newAdminForm.role}
+                      onChange={(e) =>
+                        setNewAdminForm({
+                          ...newAdminForm,
+                          role: e.target.value as AdminTeamMember['role'],
+                        })
+                      }
+                      className="rounded-xl bg-white dark:bg-[#0C1017] border border-slate-200 dark:border-white/10 px-3.5 py-2 text-sm font-semibold"
+                    >
+                      <option value="Admin">Admin</option>
+                      <option value="Super Admin">Super Admin</option>
+                      <option value="Support Manager">Support Manager</option>
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={creatingAdmin || !newAdminForm.email.trim() || newAdminForm.password.length < 6}
+                    onClick={handleCreateAdmin}
+                    className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs disabled:opacity-50 transition"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>{creatingAdmin ? 'Creating Admin...' : 'Add Admin Account'}</span>
+                  </button>
+                </div>
+              </div>
+
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button
                   type="submit"

@@ -1254,24 +1254,51 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 202, { ok: true, ...result });
     }
 
-    // Admin Login
+    // Admin Login (Primary Super Admin + Additional Admins stored in SQLite)
     if (pathname === '/api/admin/login' && method === 'POST') {
       const body = await readBody(req);
-      if (body.email === ADMIN_EMAIL && body.password === ADMIN_PASSWORD) {
-        const token = `nx_admin_${Date.now().toString(36)}`;
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+
+      if (email === ADMIN_EMAIL.toLowerCase() && password === ADMIN_PASSWORD) {
+        const token = `nx_admin_${crypto.randomBytes(16).toString('hex')}`;
         VALID_ADMIN_TOKENS.add(token);
         return sendJson(res, 200, {
           ok: true,
           token,
-          admin: { email: ADMIN_EMAIL, role: 'Super Admin' },
+          admin: { name: 'Primary Super Admin', email: ADMIN_EMAIL, role: 'Super Admin' },
         });
       }
+
+      const teamAdmins = Array.isArray(db.admins) ? db.admins : [];
+      const matched = teamAdmins.find((a) => String(a.email || '').toLowerCase() === email);
+      if (matched && matched.passwordHash && verifyPassword(password, matched.passwordHash)) {
+        const token = `nx_admin_${crypto.randomBytes(16).toString('hex')}`;
+        VALID_ADMIN_TOKENS.add(token);
+        return sendJson(res, 200, {
+          ok: true,
+          token,
+          admin: {
+            id: matched.id,
+            name: matched.name,
+            email: matched.email,
+            role: matched.role || 'Admin',
+          },
+        });
+      }
+
       return sendJson(res, 401, { ok: false, error: 'Invalid admin email or password.' });
     }
 
     // Public Bootstrap (used by homepage, pricing, blog, FAQs)
     if (pathname === '/api/public/content' && method === 'GET') {
-      const { metaApiToken: _hidden, ...publicSettings } = db.settings || {};
+      const {
+        metaApiToken: _hiddenMeta,
+        paypalClientSecret: _hiddenPp,
+        stripeSecretKey: _hiddenStripe,
+        smtpPass: _hiddenSmtp,
+        ...publicSettings
+      } = db.settings || {};
       return sendJson(res, 200, {
         settings: publicSettings,
         pricing: db.pricing,
@@ -1327,7 +1354,74 @@ const server = http.createServer(async (req, res) => {
           ...db,
           users: db.users.map(sanitizeUser),
           accounts: db.accounts.map(({ encryptedPassword, ...safe }) => safe),
+          admins: (Array.isArray(db.admins) ? db.admins : []).map(({ passwordHash, ...safe }) => safe),
+          primaryAdminEmail: ADMIN_EMAIL,
         });
+      }
+
+      // Multi-Admin Management (Add / Update / Remove Admin Accounts)
+      if (pathname === '/api/admin/admins' && method === 'POST') {
+        const body = await readBody(req);
+        const name = String(body.name || '').trim() || 'Team Admin';
+        const email = String(body.email || '').trim().toLowerCase();
+        const password = String(body.password || '');
+        const role = ['Super Admin', 'Admin', 'Support Manager'].includes(body.role)
+          ? body.role
+          : 'Admin';
+
+        if (!email || !email.includes('@')) {
+          return sendJson(res, 400, { ok: false, error: 'Please enter a valid admin email address.' });
+        }
+        if (password.length < 6) {
+          return sendJson(res, 400, { ok: false, error: 'Admin password must be at least 6 characters.' });
+        }
+        if (!Array.isArray(db.admins)) db.admins = [];
+        if (
+          email === ADMIN_EMAIL.toLowerCase() ||
+          db.admins.some((a) => String(a.email || '').toLowerCase() === email)
+        ) {
+          return sendJson(res, 409, { ok: false, error: 'An admin with this email already exists.' });
+        }
+
+        const newAdmin = {
+          id: `adm-${Date.now()}`,
+          name,
+          email,
+          role,
+          passwordHash: hashPassword(password),
+          createdAt: new Date().toISOString().slice(0, 10),
+        };
+        db.admins.push(newAdmin);
+        saveDb(db);
+        const { passwordHash: _ph, ...safeAdmin } = newAdmin;
+        return sendJson(res, 201, {
+          ok: true,
+          admin: safeAdmin,
+          message: `Admin account created for ${email}!`,
+        });
+      }
+
+      if (pathname.startsWith('/api/admin/admins/') && (method === 'PATCH' || method === 'DELETE')) {
+        const id = pathname.split('/').pop();
+        if (!Array.isArray(db.admins)) db.admins = [];
+        if (method === 'DELETE') {
+          db.admins = db.admins.filter((a) => a.id !== id);
+          saveDb(db);
+          return sendJson(res, 200, { ok: true, message: 'Admin removed.' });
+        }
+        const body = await readBody(req);
+        db.admins = db.admins.map((a) => {
+          if (a.id !== id) return a;
+          const updated = { ...a };
+          if (body.name) updated.name = String(body.name).trim();
+          if (body.role) updated.role = String(body.role);
+          if (body.password && String(body.password).length >= 6) {
+            updated.passwordHash = hashPassword(String(body.password));
+          }
+          return updated;
+        });
+        saveDb(db);
+        return sendJson(res, 200, { ok: true, message: 'Admin updated.' });
       }
 
       if (pathname === '/api/admin/users' && method === 'POST') {
