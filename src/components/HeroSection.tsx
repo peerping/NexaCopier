@@ -13,30 +13,31 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   return (
     <section
       id="hero"
-      className="hero-space-root relative min-h-screen flex flex-col justify-center items-center pt-28 pb-20 px-4 sm:px-6 text-white"
+      className="hero-space-root relative min-h-screen flex flex-col justify-start items-center pt-56 sm:pt-64 lg:pt-[270px] pb-20 px-4 sm:px-6 text-white"
     >
-      {/* Background Earth-from-Space Horizon Image — Full Ultra-HD Clarity */}
+      {/* Background Earth-from-Space Horizon Image — Positioned UP so Sun shines clearly between Header & Headline */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden bg-black">
         <img
-          src="/hero-space-earth.jpg?v=3"
+          src="/hero-space-earth.jpg?v=4"
           alt="Earth orbital sunrise from space"
           fetchPriority="high"
           decoding="async"
-          className="w-full h-full object-cover object-center opacity-100 contrast-[1.05] saturate-[1.08] select-none"
+          className="absolute left-0 -top-[22%] sm:-top-[25%] w-full h-[126%] sm:h-[130%] object-cover object-top opacity-100 contrast-[1.04] saturate-[1.06] select-none"
         />
-        {/* Crisp subtle edge scrims only — preserves full sunrise & Earth clarity */}
-        <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/15 to-[#070A0F]/80" />
+        {/* Ultra-light top fade (keeps sun brilliant) + readable dark scrim under lower text */}
+        <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent via-35% to-[#070A0F]/85" />
+        <div className="absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-[#070A0F]/85 via-black/35 to-transparent" />
       </div>
 
       {/* Subtle Crisp Starfield & Shooting Stars */}
-      <div className="hero-starfield absolute inset-0 pointer-events-none opacity-45" />
-      <div className="shooting-star top-[18%] right-[14%]" style={{ animationDelay: '1.2s' }} />
-      <div className="shooting-star top-[34%] right-[28%]" style={{ animationDelay: '4.8s' }} />
+      <div className="hero-starfield absolute inset-0 pointer-events-none opacity-40" />
+      <div className="shooting-star top-[14%] right-[14%]" style={{ animationDelay: '1.2s' }} />
+      <div className="shooting-star top-[24%] right-[28%]" style={{ animationDelay: '4.8s' }} />
 
-      {/* Main Content */}
+      {/* Main Content — Positioned cleanly below the glowing sunrise horizon */}
       <div className="relative z-10 max-w-5xl mx-auto text-center flex flex-col items-center">
         {/* Main Hero Heading */}
-        <h1 className="text-4xl sm:text-6xl lg:text-[74px] font-extrabold tracking-[-0.035em] leading-[1.06] text-white drop-shadow-[0_6px_30px_rgba(0,0,0,0.55)]">
+        <h1 className="text-4xl sm:text-6xl lg:text-[74px] font-extrabold tracking-[-0.035em] leading-[1.06] text-white drop-shadow-[0_6px_32px_rgba(0,0,0,0.85)]">
           One Trade. Every Account.
           <span className="block mt-2">
             Connected{' '}
