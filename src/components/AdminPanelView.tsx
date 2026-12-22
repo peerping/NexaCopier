@@ -217,14 +217,18 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const [data, setData] = useState<OverviewResponse | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  // Add User form
+  // Add User form (supports VIP Free Lifetime for family/friends + password + custom account limit)
   const [showAddUser, setShowAddUser] = useState(false);
   const [newUser, setNewUser] = useState({
     name: '',
     email: '',
-    plan: 'Pro Trader',
+    password: '',
+    plan: 'VIP Free Lifetime',
+    accountsLimit: 30,
     status: 'Active',
   });
+  const [userCustomLimit, setUserCustomLimit] = useState<string>('');
+  const [userResetPassword, setUserResetPassword] = useState<string>('');
 
   // Editable Pricing, Blog, FAQs, Settings
   const [pricingDraft, setPricingDraft] = useState<AdminPlan[]>([]);
@@ -328,23 +332,41 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   // CRUD handlers
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    await apiFetch('/api/admin/users', {
+    const res = await apiFetch('/api/admin/users', {
       method: 'POST',
       body: JSON.stringify(newUser),
     });
-    setNewUser({ name: '', email: '', plan: 'Pro Trader', status: 'Active' });
+    if (res && res.ok === false) {
+      notify(res.error || 'Could not create user');
+      return;
+    }
+    setNewUser({
+      name: '',
+      email: '',
+      password: '',
+      plan: 'VIP Free Lifetime',
+      accountsLimit: 30,
+      status: 'Active',
+    });
     setShowAddUser(false);
     await loadOverview();
-    notify('User added successfully');
+    notify('User created successfully!');
   };
 
-  const handleUpdateUser = async (id: string, patch: Partial<AdminUser>) => {
-    await apiFetch(`/api/admin/users/${id}`, {
+  const handleUpdateUser = async (
+    id: string,
+    patch: Partial<AdminUser> & { password?: string }
+  ) => {
+    const res = await apiFetch(`/api/admin/users/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
     });
+    if (res && res.ok === false) {
+      notify(res.error || 'Could not update user');
+      return;
+    }
     await loadOverview();
-    notify('User updated');
+    notify(patch.plan === 'VIP Free Lifetime' ? 'Granted VIP Free Lifetime access!' : 'User updated');
   };
 
   const handleDeleteUser = async (id: string) => {
@@ -1098,9 +1120,29 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 <div className="lg:col-span-4 rounded-2xl bg-white dark:bg-[#0C1017] border border-slate-200/70 dark:border-white/8 p-6 shadow-[0_4px_24px_rgba(15,23,42,0.04)] space-y-5">
                   <h2 className="text-base font-bold text-slate-900 dark:text-white">Manage</h2>
 
+                  {selectedUser.plan !== 'VIP Free Lifetime' ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleUpdateUser(selectedUser.id, {
+                          plan: 'VIP Free Lifetime',
+                          status: 'Active',
+                          accountsLimit: Math.max(selectedUser.accountsLimit || 10, 30),
+                        })
+                      }
+                      className="cursor-pointer w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-extrabold text-xs shadow-sm transition"
+                    >
+                      🎁 Grant Free VIP Lifetime ($0/mo)
+                    </button>
+                  ) : (
+                    <div className="rounded-xl bg-emerald-500/12 border border-emerald-500/30 px-3.5 py-2.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                      ✓ Active on VIP Free Lifetime ($0/mo • No Subscription Needed)
+                    </div>
+                  )}
+
                   <div>
                     <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
-                      Subscription Plan
+                      Subscription Plan / Role
                     </label>
                     <select
                       value={selectedUser.plan}
@@ -1109,10 +1151,67 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       }
                       className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/12 px-3.5 py-2.5 text-xs font-semibold"
                     >
-                      <option>Starter</option>
-                      <option>Pro Trader</option>
-                      <option>Prop Firm Scale</option>
+                      <option value="VIP Free Lifetime">VIP Free Lifetime ($0 — Family / VIP)</option>
+                      <option value="Starter">Starter ($19/mo)</option>
+                      <option value="Pro Trader">Pro Trader ($49/mo)</option>
+                      <option value="Prop Firm Scale">Prop Firm Scale ($99/mo)</option>
                     </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
+                      Max Cloud Accounts Limit (Current: {selectedUser.accountsLimit})
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={1}
+                        max={200}
+                        placeholder={String(selectedUser.accountsLimit)}
+                        value={userCustomLimit}
+                        onChange={(e) => setUserCustomLimit(e.target.value)}
+                        className="flex-1 rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/12 px-3.5 py-2 text-xs font-mono"
+                      />
+                      <button
+                        type="button"
+                        disabled={!userCustomLimit || Number(userCustomLimit) < 1}
+                        onClick={() => {
+                          handleUpdateUser(selectedUser.id, {
+                            accountsLimit: Number(userCustomLimit),
+                          });
+                          setUserCustomLimit('');
+                        }}
+                        className="cursor-pointer px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs disabled:opacity-50"
+                      >
+                        Save
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
+                      Set / Reset User Password
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="password"
+                        placeholder="New password (min 6 chars)"
+                        value={userResetPassword}
+                        onChange={(e) => setUserResetPassword(e.target.value)}
+                        className="flex-1 rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/12 px-3.5 py-2 text-xs"
+                      />
+                      <button
+                        type="button"
+                        disabled={userResetPassword.length < 6}
+                        onClick={() => {
+                          handleUpdateUser(selectedUser.id, { password: userResetPassword });
+                          setUserResetPassword('');
+                        }}
+                        className="cursor-pointer px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-white/10 hover:bg-emerald-600 text-white font-bold text-xs disabled:opacity-50 transition"
+                      >
+                        Update
+                      </button>
+                    </div>
                   </div>
 
                   <div>
@@ -1261,54 +1360,97 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
              =============================================================== */}
           {activeTab === 'users' && !selectedUser && data && (
             <div className="space-y-5">
-              <div className="flex items-center justify-between">
-                <h1 className="text-2xl font-extrabold tracking-tight">Users</h1>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h1 className="text-2xl font-extrabold tracking-tight">Users</h1>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Add paid subscribers or create Free VIP Lifetime accounts ($0/mo) for family &amp; friends.
+                  </p>
+                </div>
                 <button
                   type="button"
                   onClick={() => setShowAddUser((v) => !v)}
                   className="cursor-pointer inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#0D9488] via-[#10B981] to-[#059669] text-white font-bold text-xs shadow-sm"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Add User</span>
+                  <span>Add Free / Paid User</span>
                 </button>
               </div>
 
               {showAddUser && (
                 <form
                   onSubmit={handleCreateUser}
-                  className="rounded-2xl bg-white dark:bg-[#0C1017] border border-emerald-500/45 p-5 grid grid-cols-1 sm:grid-cols-4 gap-3 shadow-sm"
+                  className="rounded-2xl bg-white dark:bg-[#0C1017] border border-emerald-500/45 p-5 space-y-3 shadow-sm"
                 >
-                  <input
-                    type="text"
-                    required
-                    placeholder="Full Name"
-                    value={newUser.name}
-                    onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
-                    className="rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-3 py-2 text-xs"
-                  />
-                  <input
-                    type="email"
-                    required
-                    placeholder="Email Address"
-                    value={newUser.email}
-                    onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
-                    className="rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-3 py-2 text-xs"
-                  />
-                  <select
-                    value={newUser.plan}
-                    onChange={(e) => setNewUser({ ...newUser, plan: e.target.value })}
-                    className="rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-3 py-2 text-xs"
-                  >
-                    <option>Starter</option>
-                    <option>Pro Trader</option>
-                    <option>Prop Firm Scale</option>
-                  </select>
-                  <button
-                    type="submit"
-                    className="cursor-pointer rounded-xl bg-gradient-to-r from-[#0D9488] via-[#10B981] to-[#059669] text-white font-bold text-xs px-4 py-2"
-                  >
-                    Create User
-                  </button>
+                  <div className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
+                    + Add User (Choose &quot;VIP Free Lifetime&quot; for 100% Free Family / Friend Access)
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <input
+                      type="text"
+                      required
+                      placeholder="Full Name (e.g. Family Member)"
+                      value={newUser.name}
+                      onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
+                      className="rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-3.5 py-2.5 text-xs"
+                    />
+                    <input
+                      type="email"
+                      required
+                      placeholder="Email Address"
+                      value={newUser.email}
+                      onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+                      className="rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-3.5 py-2.5 text-xs"
+                    />
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      placeholder="Login Password (min 6 chars)"
+                      value={newUser.password}
+                      onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
+                      className="rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-3.5 py-2.5 text-xs"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <select
+                      value={newUser.plan}
+                      onChange={(e) => {
+                        const plan = e.target.value;
+                        const defaultSlots =
+                          plan === 'Starter' ? 2 : plan === 'Pro Trader' ? 10 : 30;
+                        setNewUser({ ...newUser, plan, accountsLimit: defaultSlots });
+                      }}
+                      className="rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-3.5 py-2.5 text-xs font-semibold"
+                    >
+                      <option value="VIP Free Lifetime">VIP Free Lifetime ($0 — Free Forever)</option>
+                      <option value="Starter">Starter ($19/mo)</option>
+                      <option value="Pro Trader">Pro Trader ($49/mo)</option>
+                      <option value="Prop Firm Scale">Prop Firm Scale ($99/mo)</option>
+                    </select>
+                    <div className="flex items-center gap-2 rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-3.5 py-2 text-xs">
+                      <span className="text-slate-400 shrink-0">Account Limit:</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={200}
+                        value={newUser.accountsLimit}
+                        onChange={(e) =>
+                          setNewUser({
+                            ...newUser,
+                            accountsLimit: Math.max(1, Number(e.target.value) || 2),
+                          })
+                        }
+                        className="w-full bg-transparent font-mono font-bold focus:outline-none"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className="cursor-pointer rounded-xl bg-gradient-to-r from-[#0D9488] via-[#10B981] to-[#059669] text-white font-bold text-xs px-4 py-2.5"
+                    >
+                      Create User Account
+                    </button>
+                  </div>
                 </form>
               )}
 
@@ -1337,7 +1479,15 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           </button>
                           <div className="text-[11px] text-slate-400">{u.name}</div>
                         </div>
-                        <span className="font-semibold">{u.plan}</span>
+                        <span className="font-semibold">
+                          {u.plan === 'VIP Free Lifetime' ? (
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                              🎁 VIP Free
+                            </span>
+                          ) : (
+                            u.plan
+                          )}
+                        </span>
                         <span className="font-mono">
                           {u.accountsUsed}/{u.accountsLimit}
                         </span>

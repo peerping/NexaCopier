@@ -1482,21 +1482,50 @@ const server = http.createServer(async (req, res) => {
 
       if (pathname === '/api/admin/users' && method === 'POST') {
         const body = await readBody(req);
-        const planLimits = { Starter: 2, 'Pro Trader': 10, 'Prop Firm Scale': 30 };
-        const planMrr = { Starter: 19, 'Pro Trader': 49, 'Prop Firm Scale': 119 };
-        const plan = body.plan || 'Pro Trader';
-        const status = body.status || 'Active';
+        const email = String(body.email || '').trim().toLowerCase();
+        if (!email || !email.includes('@')) {
+          return sendJson(res, 400, { ok: false, error: 'Please enter a valid email address.' });
+        }
+        if (db.users.some((u) => String(u.email || '').toLowerCase() === email)) {
+          return sendJson(res, 409, {
+            ok: false,
+            error: 'A user with this email already exists. Click their account in Users to grant VIP Free access.',
+          });
+        }
+
+        const planLimits = {
+          'VIP Free Lifetime': 30,
+          Starter: 2,
+          'Pro Trader': 10,
+          'Prop Firm Scale': 30,
+        };
+        const planMrr = {
+          'VIP Free Lifetime': 0,
+          Starter: 19,
+          'Pro Trader': 49,
+          'Prop Firm Scale': 99,
+        };
+        const plan = body.plan || 'VIP Free Lifetime';
+        const isVipFree = plan === 'VIP Free Lifetime';
+        const status = isVipFree ? 'Active' : body.status || 'Active';
+        const customLimit = Number(body.accountsLimit);
+        const rawPass = String(body.password || '');
+
         const user = {
           id: `usr-${Date.now()}`,
-          name: String(body.name || 'New Trader'),
-          email: String(body.email || ''),
+          name: String(body.name || email.split('@')[0] || 'VIP Trader').trim(),
+          email,
+          passwordHash: rawPass.length >= 6 ? hashPassword(rawPass) : null,
           plan,
-          billing: body.billing || 'Monthly',
+          billing: isVipFree ? 'Free Lifetime ($0)' : body.billing || 'Monthly',
           status,
+          paymentRequired: false,
+          trialStartedAt: null,
+          trialEndsAt: null,
           accountsUsed: Number(body.accountsUsed) || 0,
-          accountsLimit: planLimits[plan] || 15,
+          accountsLimit: customLimit > 0 ? customLimit : planLimits[plan] || 10,
           joinedAt: new Date().toISOString().slice(0, 10),
-          mrr: status === 'Active' ? planMrr[plan] || 0 : 0,
+          mrr: isVipFree ? 0 : status === 'Active' ? planMrr[plan] ?? 0 : 0,
         };
         db.users.unshift(user);
         saveDb(db);
@@ -1511,20 +1540,50 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 200, { ok: true });
         }
         const body = await readBody(req);
-        const planLimits = { Starter: 2, 'Pro Trader': 10, 'Prop Firm Scale': 30 };
-        const planMrr = { Starter: 19, 'Pro Trader': 49, 'Prop Firm Scale': 119 };
+        const planLimits = {
+          'VIP Free Lifetime': 30,
+          Starter: 2,
+          'Pro Trader': 10,
+          'Prop Firm Scale': 30,
+        };
+        const planMrr = {
+          'VIP Free Lifetime': 0,
+          Starter: 19,
+          'Pro Trader': 49,
+          'Prop Firm Scale': 99,
+        };
         db.users = db.users.map((u) => {
           if (u.id !== id) return u;
           const nextPlan = body.plan || u.plan;
-          const nextStatus = body.status || u.status;
-          return {
+          const isVipFree = nextPlan === 'VIP Free Lifetime';
+          const nextStatus = isVipFree ? 'Active' : body.status || u.status;
+          const customLimit =
+            body.accountsLimit !== undefined ? Number(body.accountsLimit) : null;
+          const { password: rawPassword, ...safePatch } = body;
+
+          const updated = {
             ...u,
-            ...body,
+            ...safePatch,
             plan: nextPlan,
             status: nextStatus,
-            accountsLimit: planLimits[nextPlan] || u.accountsLimit,
-            mrr: nextStatus === 'Active' ? planMrr[nextPlan] ?? u.mrr : 0,
+            billing: isVipFree
+              ? 'Free Lifetime ($0)'
+              : body.billing || (u.billing === 'Free Lifetime ($0)' ? 'Monthly' : u.billing),
+            paymentRequired: isVipFree ? false : Boolean(u.paymentRequired),
+            trialEndsAt: isVipFree ? null : u.trialEndsAt,
+            accountsLimit:
+              customLimit && customLimit > 0
+                ? customLimit
+                : body.plan
+                ? planLimits[nextPlan] || u.accountsLimit
+                : u.accountsLimit,
+            mrr: isVipFree ? 0 : nextStatus === 'Active' ? planMrr[nextPlan] ?? u.mrr : 0,
           };
+
+          if (rawPassword && String(rawPassword).length >= 6) {
+            updated.passwordHash = hashPassword(String(rawPassword));
+          }
+          return updated;
         });
         saveDb(db);
         return sendJson(res, 200, { ok: true });
