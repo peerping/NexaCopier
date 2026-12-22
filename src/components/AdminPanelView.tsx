@@ -58,6 +58,12 @@ export interface SiteSettings {
   paypalClientSecret?: string;
   stripePublishableKey?: string;
   stripeSecretKey?: string;
+  smtpHost?: string;
+  smtpPort?: number;
+  smtpUser?: string;
+  smtpPass?: string;
+  smtpFromEmail?: string;
+  smtpFromName?: string;
 }
 
 interface AdminUser {
@@ -1964,6 +1970,162 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       }
                       className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-4 py-2.5 text-xs font-mono"
                     />
+                  </div>
+                </div>
+              </div>
+
+              {/* Email / SMTP Settings (Forgot Password 6-Digit Codes) */}
+              <div className="pt-4 border-t border-slate-200 dark:border-white/10 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-extrabold">Email / SMTP — Forgot Password Reset</h2>
+                    <p className="text-xs text-slate-400">
+                      Configure Hostinger Email or Gmail App Password to send 6-digit password reset codes automatically.
+                    </p>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                      settingsDraft.smtpHost && settingsDraft.smtpUser && settingsDraft.smtpPass
+                        ? 'bg-emerald-500/15 text-emerald-400'
+                        : 'bg-amber-500/15 text-amber-400'
+                    }`}
+                  >
+                    {settingsDraft.smtpHost && settingsDraft.smtpUser && settingsDraft.smtpPass
+                      ? 'SMTP Active'
+                      : 'Not Configured'}
+                  </span>
+                </div>
+
+                {/* Quick 1-click SMTP Presets */}
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="text-slate-400 font-semibold">Quick Fill:</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSettingsDraft({
+                        ...settingsDraft,
+                        smtpHost: 'smtp.hostinger.com',
+                        smtpPort: 465,
+                        smtpFromName: settingsDraft.smtpFromName || 'NexaCopier',
+                      })
+                    }
+                    className="cursor-pointer px-3 py-1 rounded-lg bg-slate-100 dark:bg-white/10 hover:bg-emerald-500/20 font-semibold transition"
+                  >
+                    Hostinger (smtp.hostinger.com:465)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSettingsDraft({
+                        ...settingsDraft,
+                        smtpHost: 'smtp.gmail.com',
+                        smtpPort: 465,
+                        smtpFromName: settingsDraft.smtpFromName || 'NexaCopier',
+                      })
+                    }
+                    className="cursor-pointer px-3 py-1 rounded-lg bg-slate-100 dark:bg-white/10 hover:bg-emerald-500/20 font-semibold transition"
+                  >
+                    Gmail (smtp.gmail.com:465)
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-400 mb-1">
+                      SMTP Host
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="smtp.hostinger.com"
+                      value={settingsDraft.smtpHost || ''}
+                      onChange={(e) =>
+                        setSettingsDraft({ ...settingsDraft, smtpHost: e.target.value })
+                      }
+                      className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-4 py-2.5 text-sm font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-400 mb-1">
+                      SMTP Port
+                    </label>
+                    <input
+                      type="number"
+                      placeholder="465"
+                      value={settingsDraft.smtpPort || 465}
+                      onChange={(e) =>
+                        setSettingsDraft({ ...settingsDraft, smtpPort: Number(e.target.value) || 465 })
+                      }
+                      className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-4 py-2.5 text-sm font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-400 mb-1">
+                      SMTP Username (Email)
+                    </label>
+                    <input
+                      type="email"
+                      placeholder="support@nexacopier.com"
+                      value={settingsDraft.smtpUser || ''}
+                      onChange={(e) =>
+                        setSettingsDraft({ ...settingsDraft, smtpUser: e.target.value })
+                      }
+                      className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-4 py-2.5 text-sm font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-400 mb-1">
+                      SMTP Password / App Password
+                    </label>
+                    <input
+                      type="password"
+                      placeholder="Email password or Gmail 16-char App Password"
+                      value={settingsDraft.smtpPass || ''}
+                      onChange={(e) =>
+                        setSettingsDraft({ ...settingsDraft, smtpPass: e.target.value })
+                      }
+                      className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-4 py-2.5 text-sm font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-400 mb-1">
+                      From Email
+                    </label>
+                    <input
+                      type="email"
+                      placeholder="support@nexacopier.com"
+                      value={settingsDraft.smtpFromEmail || ''}
+                      onChange={(e) =>
+                        setSettingsDraft({ ...settingsDraft, smtpFromEmail: e.target.value })
+                      }
+                      className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-4 py-2.5 text-sm font-mono"
+                    />
+                  </div>
+                  <div className="flex items-end">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const res = await apiFetch('/api/admin/smtp-test', {
+                            method: 'POST',
+                            body: JSON.stringify({
+                              toEmail: settingsDraft.adminEmail || settingsDraft.smtpUser,
+                            }),
+                          });
+                          notify(res.message || 'Test email sent!');
+                        } catch (err) {
+                          notify(err instanceof Error ? err.message : 'SMTP test failed');
+                        }
+                      }}
+                      className="cursor-pointer w-full py-2.5 px-4 rounded-xl bg-slate-900 dark:bg-white/10 hover:bg-emerald-600 text-white font-bold text-xs transition"
+                    >
+                      Save First, Then Send Test Email
+                    </button>
                   </div>
                 </div>
               </div>

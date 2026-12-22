@@ -34,6 +34,14 @@ import {
   createPayPalOrder,
   capturePayPalOrder,
 } from './paypal.mjs';
+import {
+  isSmtpConfigured,
+  sendPasswordResetEmail,
+  sendTestSmtpEmail,
+} from './mailer.mjs';
+
+// In-memory store for 6-digit Forgot Password codes (15-min TTL)
+const passwordResetStore = new Map();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -559,6 +567,145 @@ const server = http.createServer(async (req, res) => {
         token,
         user: sanitizeUser(user),
       });
+    }
+
+    // Forgot Password: Step 1 — Send 6-digit verification code to email
+    if (pathname === '/api/auth/forgot-password' && method === 'POST') {
+      const body = await readBody(req);
+      const email = String(body.email || '').trim().toLowerCase();
+      if (!email || !email.includes('@')) {
+        return sendJson(res, 400, { ok: false, error: 'Please enter a valid email address.' });
+      }
+
+      if (!isSmtpConfigured(db)) {
+        return sendJson(res, 503, {
+          ok: false,
+          error:
+            'Password reset emails are not configured yet. Please contact support@nexacopier.com (or configure SMTP in /admin → Settings).',
+        });
+      }
+
+      const existingReset = passwordResetStore.get(email);
+      if (existingReset && Date.now() - existingReset.sentAt < 45 * 1000) {
+        const waitSec = Math.ceil((45 * 1000 - (Date.now() - existingReset.sentAt)) / 1000);
+        return sendJson(res, 429, {
+          ok: false,
+          error: `Please wait ${waitSec}s before requesting another reset code.`,
+        });
+      }
+
+      const user = db.users.find((u) => u.email.toLowerCase() === email);
+      if (user) {
+        const code = String(crypto.randomInt(100000, 1000000));
+        const codeHash = crypto.createHash('sha256').update(`${email}:${code}`).digest('hex');
+        try {
+          await sendPasswordResetEmail(db, {
+            toEmail: user.email,
+            userName: user.name,
+            code,
+          });
+          passwordResetStore.set(email, {
+            codeHash,
+            expiresAt: Date.now() + 15 * 60 * 1000,
+            sentAt: Date.now(),
+            attempts: 0,
+          });
+        } catch (err) {
+          console.error('[SMTP] Forgot password send failed:', err?.message || err);
+          return sendJson(res, 502, {
+            ok: false,
+            error: 'Could not send reset email right now. Please try again shortly or contact support.',
+          });
+        }
+      }
+
+      return sendJson(res, 200, {
+        ok: true,
+        message: 'If an account exists for that email, a 6-digit reset code has been sent to your inbox.',
+      });
+    }
+
+    // Forgot Password: Step 2 — Verify 6-digit code & update password
+    if (pathname === '/api/auth/reset-password' && method === 'POST') {
+      const body = await readBody(req);
+      const email = String(body.email || '').trim().toLowerCase();
+      const code = String(body.code || '').replace(/\s+/g, '');
+      const newPassword = String(body.newPassword || '');
+
+      if (!email || !code || code.length !== 6) {
+        return sendJson(res, 400, { ok: false, error: 'Please enter your email and the 6-digit reset code.' });
+      }
+      if (newPassword.length < 6) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'New password must be at least 6 characters long.',
+        });
+      }
+
+      const record = passwordResetStore.get(email);
+      if (!record || Date.now() > record.expiresAt) {
+        passwordResetStore.delete(email);
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'Reset code expired or not found. Please request a new code.',
+        });
+      }
+
+      if (record.attempts >= 5) {
+        passwordResetStore.delete(email);
+        return sendJson(res, 429, {
+          ok: false,
+          error: 'Too many invalid attempts. Please request a fresh reset code.',
+        });
+      }
+
+      const candidateHash = crypto.createHash('sha256').update(`${email}:${code}`).digest('hex');
+      if (candidateHash !== record.codeHash) {
+        record.attempts += 1;
+        return sendJson(res, 400, { ok: false, error: 'Invalid 6-digit reset code. Please check your email.' });
+      }
+
+      const user = db.users.find((u) => u.email.toLowerCase() === email);
+      if (!user) {
+        passwordResetStore.delete(email);
+        return sendJson(res, 404, { ok: false, error: 'Account not found.' });
+      }
+
+      user.passwordHash = hashPassword(newPassword);
+      saveDb(db);
+      passwordResetStore.delete(email);
+
+      const token = createUserToken(user.id, user.email);
+      return sendJson(res, 200, {
+        ok: true,
+        token,
+        user: sanitizeUser(user),
+        message: 'Password reset successful! Signing you in...',
+      });
+    }
+
+    // Admin SMTP Test Endpoint
+    if (pathname === '/api/admin/smtp-test' && method === 'POST') {
+      if (!verifyAdminToken(req)) {
+        return sendJson(res, 401, { ok: false, error: 'Admin authentication required.' });
+      }
+      const body = await readBody(req);
+      const toEmail = String(body.toEmail || db.settings?.adminEmail || '').trim();
+      if (!toEmail || !toEmail.includes('@')) {
+        return sendJson(res, 400, { ok: false, error: 'Please provide a valid recipient email.' });
+      }
+      try {
+        await sendTestSmtpEmail(db, toEmail);
+        return sendJson(res, 200, {
+          ok: true,
+          message: `Test email sent successfully to ${toEmail}!`,
+        });
+      } catch (err) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: err?.message || 'SMTP test failed. Check your host, port, username, and password.',
+        });
+      }
     }
 
     if (pathname === '/api/auth/me' && method === 'GET') {
