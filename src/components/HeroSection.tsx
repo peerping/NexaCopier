@@ -15,25 +15,21 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       id="hero"
       className="hero-space-root relative min-h-screen flex flex-col justify-center items-center pt-28 pb-20 px-4 sm:px-6 text-white"
     >
-      {/* Background Earth-from-Space Horizon Image */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden">
+      {/* Background Earth-from-Space Horizon Image — Full Ultra-HD Clarity */}
+      <div className="absolute inset-0 pointer-events-none overflow-hidden bg-black">
         <img
-          src="/hero-space-earth.jpg?v=2"
-          alt="Earth horizon sunrise from space"
-          className="w-full h-full object-cover object-center opacity-85 animate-earth-drift select-none"
+          src="/hero-space-earth.jpg?v=3"
+          alt="Earth orbital sunrise from space"
+          fetchPriority="high"
+          decoding="async"
+          className="w-full h-full object-cover object-center opacity-100 contrast-[1.05] saturate-[1.08] select-none"
         />
-        {/* Deep dark space vignettes for crystal-clear typography */}
-        <div className="absolute inset-0 bg-gradient-to-b from-[#080d0f]/85 via-[#080d0f]/35 to-[#080d0f]/92" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,rgba(8,13,15,0.78)_100%)]" />
+        {/* Crisp subtle edge scrims only — preserves full sunrise & Earth clarity */}
+        <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/15 to-[#070A0F]/80" />
       </div>
 
-      {/* Animated CSS Starfields & Nebula */}
-      <div className="hero-starfield absolute inset-0 pointer-events-none opacity-80" />
-      <div className="hero-starfield-2 absolute inset-0 pointer-events-none opacity-65" />
-      <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[720px] h-[340px] rounded-full bg-emerald-500/12 blur-[120px] animate-glow-pulse pointer-events-none" />
-      <div className="absolute bottom-12 right-[12%] w-[360px] h-[220px] rounded-full bg-teal-400/12 blur-[100px] animate-glow-pulse pointer-events-none" />
-
-      {/* Shooting Stars */}
+      {/* Subtle Crisp Starfield & Shooting Stars */}
+      <div className="hero-starfield absolute inset-0 pointer-events-none opacity-45" />
       <div className="shooting-star top-[18%] right-[14%]" style={{ animationDelay: '1.2s' }} />
       <div className="shooting-star top-[34%] right-[28%]" style={{ animationDelay: '4.8s' }} />
 
