@@ -15,32 +15,29 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       id="hero"
       className="hero-space-root relative min-h-screen flex flex-col justify-center items-center pt-28 pb-20 px-4 sm:px-6 text-white"
     >
-      {/* Background Earth-from-Space Horizon Image */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden">
+      {/* Background Earth-from-Space Horizon Image — Ultra-HD with 18% Center Readability Overlay */}
+      <div className="absolute inset-0 pointer-events-none overflow-hidden bg-black">
         <img
-          src="/hero-space-earth.jpg?v=5"
-          alt="Earth horizon from space"
-          className="w-full h-full object-cover object-center opacity-80 animate-earth-drift select-none"
+          src="/hero-space-earth.jpg?v=6"
+          alt="Earth orbital sunrise from space"
+          fetchPriority="high"
+          decoding="async"
+          className="w-full h-full object-cover object-center opacity-100 contrast-[1.05] saturate-[1.08] select-none"
         />
-        {/* Deep dark space vignettes for crystal-clear typography */}
-        <div className="absolute inset-0 bg-gradient-to-b from-[#080d0f]/85 via-[#080d0f]/35 to-[#080d0f]/92" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,rgba(8,13,15,0.78)_100%)]" />
+        {/* Crisp edge blend + 15-20% dark overlay behind the headline for crystal-clear readability */}
+        <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/20 to-[#070A0F]/80" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_56%_40%_at_50%_46%,rgba(0,0,0,0.20)_0%,transparent_100%)]" />
       </div>
 
-      {/* Animated CSS Starfields & Nebula */}
-      <div className="hero-starfield absolute inset-0 pointer-events-none opacity-80" />
-      <div className="hero-starfield-2 absolute inset-0 pointer-events-none opacity-65" />
-      <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[720px] h-[340px] rounded-full bg-emerald-500/12 blur-[120px] animate-glow-pulse pointer-events-none" />
-      <div className="absolute bottom-12 right-[12%] w-[360px] h-[220px] rounded-full bg-teal-400/12 blur-[100px] animate-glow-pulse pointer-events-none" />
-
-      {/* Shooting Stars */}
+      {/* Subtle Crisp Starfield & Shooting Stars */}
+      <div className="hero-starfield absolute inset-0 pointer-events-none opacity-45" />
       <div className="shooting-star top-[18%] right-[14%]" style={{ animationDelay: '1.2s' }} />
       <div className="shooting-star top-[34%] right-[28%]" style={{ animationDelay: '4.8s' }} />
 
       {/* Main Content */}
       <div className="relative z-10 max-w-5xl mx-auto text-center flex flex-col items-center">
         {/* Main Hero Heading */}
-        <h1 className="text-4xl sm:text-6xl lg:text-[74px] font-extrabold tracking-[-0.035em] leading-[1.06] text-white drop-shadow-[0_6px_30px_rgba(0,0,0,0.55)]">
+        <h1 className="text-4xl sm:text-6xl lg:text-[74px] font-extrabold tracking-[-0.035em] leading-[1.06] text-white drop-shadow-[0_6px_32px_rgba(0,0,0,0.72)]">
           One Trade. Every Account.
           <span className="block mt-2">
             Connected{' '}
@@ -51,7 +48,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         </h1>
 
         {/* Subtitle */}
-        <p className="mt-6 max-w-3xl text-base sm:text-lg lg:text-[19px] leading-relaxed text-slate-200/85 font-normal">
+        <p className="mt-6 max-w-3xl text-base sm:text-lg lg:text-[19px] leading-relaxed text-slate-100/95 font-normal drop-shadow-[0_2px_18px_rgba(0,0,0,0.8)]">
           NexaCopier is the best Trade Copier for{' '}
           <span className="text-white font-medium">
             MT4, MT5, cTrader, DXtrade, Tradovate, NinjaTrader, Fortex, TradingView
