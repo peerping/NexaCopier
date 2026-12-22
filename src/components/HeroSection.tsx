@@ -18,9 +18,9 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       {/* Background Earth-from-Space Horizon Image */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
         <img
-          src="/hero-space-earth.jpg"
-          alt="Earth horizon from space"
-          className="w-full h-full object-cover object-center opacity-80 animate-earth-drift select-none"
+          src="/hero-space-earth.jpg?v=2"
+          alt="Earth horizon sunrise from space"
+          className="w-full h-full object-cover object-center opacity-85 animate-earth-drift select-none"
         />
         {/* Deep dark space vignettes for crystal-clear typography */}
         <div className="absolute inset-0 bg-gradient-to-b from-[#080d0f]/85 via-[#080d0f]/35 to-[#080d0f]/92" />
