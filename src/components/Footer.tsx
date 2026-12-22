@@ -189,15 +189,6 @@ export const Footer: React.FC<FooterProps> = ({
                       Member Login
                     </button>
                   </li>
-                  <li>
-                    <a
-                      href="/admin"
-                      onClick={(e) => handleLink(e, '/admin')}
-                      className="hover:text-emerald-400 transition"
-                    >
-                      Admin Panel
-                    </a>
-                  </li>
                 </ul>
               </div>
 

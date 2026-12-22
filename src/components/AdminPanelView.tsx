@@ -206,8 +206,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const [token, setToken] = useState<string | null>(() =>
     localStorage.getItem('nexa_admin_token')
   );
-  const [loginEmail, setLoginEmail] = useState('admin@nexacopier.com');
-  const [loginPassword, setLoginPassword] = useState('NexaAdmin2026!');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -561,6 +561,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               <input
                 type="email"
                 required
+                placeholder="admin@nexacopier.com"
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
                 className="w-full rounded-xl bg-[#07090F] border border-[#181B24] focus:border-[#10B981] focus:outline-none px-4 py-3 text-sm"
@@ -574,6 +575,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               <input
                 type="password"
                 required
+                placeholder="••••••••••••"
                 value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)}
                 className="w-full rounded-xl bg-[#07090F] border border-[#181B24] focus:border-[#10B981] focus:outline-none px-4 py-3 text-sm"
@@ -589,11 +591,6 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               <span>{loading ? 'Signing In...' : 'Sign In to Admin Panel'}</span>
             </button>
           </form>
-
-          <div className="mt-5 rounded-xl bg-white/[0.03] border border-white/8 p-3.5 text-xs text-slate-400 space-y-1">
-            <div className="font-semibold text-slate-200">Default Credentials:</div>
-            <div className="font-mono">admin@nexacopier.com / NexaAdmin2026!</div>
-          </div>
 
           <div className="mt-5 text-center">
             <button
