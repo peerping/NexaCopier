@@ -102,10 +102,10 @@ export const HowToSection: React.FC<HowToSectionProps> = ({ onLaunchCockpit }) =
           </p>
         </div>
 
-        {/* 12-Col Layout: Luxurious Steps on Left, Circular Orbital Cloud Hub on Right */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+        {/* 12-Col Equal-Height Layout: Luxurious Steps on Left, Circular Orbital Cloud Hub on Right */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-8 items-stretch">
           {/* Left: 4 Luxurious Interactive Steps */}
-          <div className="lg:col-span-6 space-y-4">
+          <div className="lg:col-span-6 flex flex-col justify-between gap-4">
             {STEPS.map((step, idx) => {
               const Icon = step.icon;
               const isSelected = activeStep === idx;
@@ -114,7 +114,7 @@ export const HowToSection: React.FC<HowToSectionProps> = ({ onLaunchCockpit }) =
                   key={step.number}
                   type="button"
                   onClick={() => setActiveStep(idx)}
-                  className={`cursor-pointer group relative w-full text-left rounded-2xl p-5 sm:p-6 border overflow-hidden transition-all duration-300 ${
+                  className={`cursor-pointer group relative flex-1 flex flex-col justify-center w-full text-left rounded-2xl p-5 sm:p-6 border overflow-hidden transition-all duration-300 ${
                     isSelected
                       ? 'bg-gradient-to-br from-white via-emerald-50/50 to-teal-50/40 dark:from-[#0F1722] dark:via-emerald-500/[0.08] dark:to-[#0D131D] border-emerald-500/55 shadow-[0_14px_40px_rgba(16,185,129,0.14)] -translate-y-0.5'
                       : 'bg-white/90 dark:bg-[#0C1018]/90 border-slate-200/90 dark:border-white/8 hover:border-emerald-500/35 hover:shadow-[0_10px_28px_rgba(15,23,42,0.06)] dark:hover:shadow-[0_10px_28px_rgba(0,0,0,0.35)] hover:-translate-y-0.5'
@@ -173,9 +173,9 @@ export const HowToSection: React.FC<HowToSectionProps> = ({ onLaunchCockpit }) =
             })}
           </div>
 
-          {/* Right: Luxury Circular Orbital Hub (Matching OG Image Style) */}
-          <div className="lg:col-span-6 lg:sticky lg:top-24">
-            <div className="rounded-[28px] bg-gradient-to-br from-[#060B12] via-[#09131D] to-[#061815] border border-emerald-500/25 p-5 sm:p-7 text-white shadow-[0_28px_80px_rgba(0,0,0,0.34),0_0_50px_rgba(16,185,129,0.1)] relative overflow-hidden">
+          {/* Right: Luxury Circular Orbital Hub (Equal Height & Fully Responsive) */}
+          <div className="lg:col-span-6 flex">
+            <div className="w-full h-full flex flex-col justify-between rounded-[28px] bg-gradient-to-br from-[#060B12] via-[#09131D] to-[#061815] border border-emerald-500/25 p-5 sm:p-7 text-white shadow-[0_28px_80px_rgba(0,0,0,0.34),0_0_50px_rgba(16,185,129,0.1)] relative overflow-hidden">
               {/* Top Luxury Emerald Shimmer Line */}
               <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-emerald-400 to-transparent opacity-80" />
               {/* Subtle Architectural Grid */}
@@ -235,8 +235,9 @@ export const HowToSection: React.FC<HowToSectionProps> = ({ onLaunchCockpit }) =
                 </div>
               </div>
 
-              {/* Circular Orbital Hub Stage */}
-              <div className="relative z-10 my-5 mx-auto w-full max-w-[440px] aspect-square">
+              {/* Circular Orbital Hub Stage — Centered vertically to match Left Column height */}
+              <div className="relative z-10 flex-1 flex items-center justify-center py-5 sm:py-6">
+              <div className="relative mx-auto w-full max-w-[300px] min-[400px]:max-w-[365px] sm:max-w-[430px] aspect-square">
                 {/* SVG Orbital Rings, Radial Beams & Glowing Pulse Dots */}
                 <svg
                   className="absolute inset-0 w-full h-full pointer-events-none"
@@ -295,22 +296,22 @@ export const HowToSection: React.FC<HowToSectionProps> = ({ onLaunchCockpit }) =
 
                 {/* Center Glowing MT5 Master Circle */}
                 <div
-                  className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[124px] h-[124px] sm:w-[144px] sm:h-[144px] rounded-full bg-[radial-gradient(circle_at_35%_30%,#14362C_0%,#091B18_65%,#061113_100%)] border-2 flex flex-col items-center justify-center text-center z-20 transition-all duration-300 ${
+                  className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[104px] h-[104px] min-[400px]:w-[122px] min-[400px]:h-[122px] sm:w-[144px] sm:h-[144px] rounded-full bg-[radial-gradient(circle_at_35%_30%,#14362C_0%,#091B18_65%,#061113_100%)] border-2 flex flex-col items-center justify-center text-center z-20 transition-all duration-300 ${
                     activeStep === 0 || activeStep === 3
                       ? 'border-emerald-300 shadow-[0_0_0_8px_rgba(16,185,129,0.14),0_0_0_18px_rgba(16,185,129,0.06),0_0_50px_rgba(16,185,129,0.5)] scale-105'
                       : 'border-emerald-400/80 shadow-[0_0_0_8px_rgba(16,185,129,0.1),0_0_40px_rgba(16,185,129,0.35)]'
                   }`}
                 >
-                  <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-emerald-300 to-emerald-400 text-slate-950 text-[9px] font-black uppercase tracking-widest mb-1">
+                  <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-emerald-300 to-emerald-400 text-slate-950 text-[8px] sm:text-[9px] font-black uppercase tracking-widest mb-0.5 sm:mb-1">
                     Master
                   </span>
-                  <div className="text-2xl sm:text-3xl font-black tracking-tight text-white leading-none">
+                  <div className="text-xl min-[400px]:text-2xl sm:text-3xl font-black tracking-tight text-white leading-none">
                     MT5
                   </div>
-                  <div className="mt-1 text-[10px] sm:text-[11px] font-bold text-emerald-300">
+                  <div className="mt-0.5 sm:mt-1 text-[9px] sm:text-[11px] font-bold text-emerald-300">
                     1 Trade Signal
                   </div>
-                  <div className="text-[9px] sm:text-[10px] font-medium text-slate-400">
+                  <div className="text-[8px] sm:text-[10px] font-medium text-slate-400">
                     Auto-Broadcast
                   </div>
                 </div>
@@ -322,38 +323,68 @@ export const HowToSection: React.FC<HowToSectionProps> = ({ onLaunchCockpit }) =
                     <div
                       key={slave.id}
                       style={{ left: slave.left, top: slave.top }}
-                      className={`absolute -translate-x-1/2 -translate-y-1/2 w-[84px] h-[84px] sm:w-[104px] sm:h-[104px] rounded-full bg-gradient-to-br from-[#101B29]/95 to-[#080E18]/98 border flex flex-col items-center justify-center text-center z-10 transition-all duration-300 hover:scale-110 hover:border-emerald-300 ${
+                      className={`absolute -translate-x-1/2 -translate-y-1/2 w-[72px] h-[72px] min-[400px]:w-[84px] min-[400px]:h-[84px] sm:w-[104px] sm:h-[104px] rounded-full bg-gradient-to-br from-[#101B29]/95 to-[#080E18]/98 border flex flex-col items-center justify-center text-center z-10 transition-all duration-300 hover:scale-110 hover:border-emerald-300 ${
                         activeStep === 1 || activeStep === 2
                           ? 'border-emerald-400/65 shadow-[0_12px_28px_rgba(0,0,0,0.55),0_0_24px_rgba(16,185,129,0.25)]'
                           : 'border-emerald-400/40 shadow-[0_12px_28px_rgba(0,0,0,0.5),0_0_18px_rgba(16,185,129,0.14)]'
                       }`}
                     >
-                      <span className="text-[8px] sm:text-[9px] font-extrabold uppercase tracking-wider text-emerald-400 leading-none">
+                      <span className="text-[7px] min-[400px]:text-[8px] sm:text-[9px] font-extrabold uppercase tracking-wider text-emerald-400 leading-none">
                         Slave
                       </span>
-                      <span className="mt-0.5 text-[11px] sm:text-sm font-extrabold text-white tracking-tight leading-tight">
+                      <span className="mt-0.5 text-[10px] min-[400px]:text-[11px] sm:text-sm font-extrabold text-white tracking-tight leading-tight">
                         {slave.name}
                       </span>
-                      <span className="mt-0.5 text-[9px] sm:text-[10px] font-mono font-bold text-emerald-300/95 leading-none">
+                      <span className="mt-0.5 text-[8px] min-[400px]:text-[9px] sm:text-[10px] font-mono font-bold text-emerald-300/95 leading-none">
                         {qty} {slave.unit || 'L'}
                       </span>
-                      <span className="mt-1 px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[8px] sm:text-[9px] font-bold text-emerald-300 leading-none">
+                      <span className="mt-0.5 sm:mt-1 px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[7px] min-[400px]:text-[8px] sm:text-[9px] font-bold text-emerald-300 leading-none">
                         ✓ {slave.ms}
                       </span>
                     </div>
                   );
                 })}
               </div>
+              </div>
 
-              {/* Bottom CTA */}
-              <button
-                type="button"
-                onClick={onLaunchCockpit}
-                className="relative z-10 cursor-pointer w-full inline-flex items-center justify-center gap-2 py-3.5 px-6 rounded-xl bg-gradient-to-r from-[#34D399] to-[#10B981] hover:from-[#6EE7B7] hover:to-[#10B981] text-slate-950 font-bold text-sm shadow-[0_0_28px_rgba(16,185,129,0.32)] transition"
-              >
-                <span>Open Interactive Cloud Cockpit</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
+              {/* Luxury Bottom Telemetry Strip + CTA */}
+              <div className="relative z-10 space-y-3.5 pt-3 border-t border-white/10">
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-xl bg-white/[0.04] border border-white/8 px-2 py-2">
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+                      Avg Speed
+                    </div>
+                    <div className="text-xs sm:text-sm font-extrabold text-emerald-400 mt-0.5">
+                      11ms Cloud
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-white/[0.04] border border-white/8 px-2 py-2">
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+                      Symbol Map
+                    </div>
+                    <div className="text-xs sm:text-sm font-extrabold text-white mt-0.5">
+                      Automatic
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-white/[0.04] border border-white/8 px-2 py-2">
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+                      Risk Mode
+                    </div>
+                    <div className="text-xs sm:text-sm font-extrabold text-emerald-300 mt-0.5">
+                      {multiplier}x Scaled
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onLaunchCockpit}
+                  className="cursor-pointer w-full inline-flex items-center justify-center gap-2 py-3.5 px-6 rounded-xl bg-gradient-to-r from-[#34D399] to-[#10B981] hover:from-[#6EE7B7] hover:to-[#10B981] text-slate-950 font-bold text-sm shadow-[0_0_28px_rgba(16,185,129,0.32)] transition"
+                >
+                  <span>Open Interactive Cloud Cockpit</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           </div>
         </div>
