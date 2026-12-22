@@ -38,6 +38,8 @@ import {
   isSmtpConfigured,
   sendPasswordResetEmail,
   sendTestSmtpEmail,
+  sendInquiryReplyEmail,
+  sendNewInquiryAlertEmail,
 } from './mailer.mjs';
 
 // In-memory store for 6-digit Forgot Password codes (15-min TTL)
@@ -1291,9 +1293,15 @@ const server = http.createServer(async (req, res) => {
         message: String(body.message || ''),
         status: 'New',
         createdAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
+        replies: [],
       };
       db.inquiries.unshift(inquiry);
       saveDb(db);
+      if (isSmtpConfigured(db)) {
+        sendNewInquiryAlertEmail(db, inquiry).catch((err) =>
+          console.error('[SMTP] New inquiry alert failed:', err?.message || err)
+        );
+      }
       return sendJson(res, 201, { ok: true, inquiry });
     }
 
@@ -1436,6 +1444,55 @@ const server = http.createServer(async (req, res) => {
         db.blog = db.blog.filter((p) => p.slug !== slug);
         saveDb(db);
         return sendJson(res, 200, { ok: true });
+      }
+
+      // Reply to a contact inquiry via SMTP email & store reply history
+      if (pathname.startsWith('/api/admin/inquiries/') && pathname.endsWith('/reply') && method === 'POST') {
+        const parts = pathname.split('/');
+        const id = parts[parts.length - 2];
+        const inquiry = db.inquiries.find((i) => i.id === id);
+        if (!inquiry) {
+          return sendJson(res, 404, { ok: false, error: 'Inquiry not found.' });
+        }
+        const body = await readBody(req);
+        const replyMessage = String(body.message || '').trim();
+        if (!replyMessage) {
+          return sendJson(res, 400, { ok: false, error: 'Please enter a reply message.' });
+        }
+        if (!inquiry.email || !inquiry.email.includes('@')) {
+          return sendJson(res, 400, { ok: false, error: 'This inquiry has no valid customer email.' });
+        }
+        try {
+          const { fromEmail } = await sendInquiryReplyEmail(db, {
+            toEmail: inquiry.email,
+            toName: inquiry.name,
+            subject: inquiry.subject,
+            originalMessage: inquiry.message,
+            replyMessage,
+          });
+          const replyEntry = {
+            id: `rep-${Date.now()}`,
+            message: replyMessage,
+            sentBy: fromEmail || 'support@nexacopier.com',
+            sentAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
+            emailDelivered: true,
+          };
+          if (!Array.isArray(inquiry.replies)) inquiry.replies = [];
+          inquiry.replies.push(replyEntry);
+          inquiry.status = 'Replied';
+          saveDb(db);
+          return sendJson(res, 200, {
+            ok: true,
+            inquiry,
+            reply: replyEntry,
+            message: `Reply sent via email to ${inquiry.email}!`,
+          });
+        } catch (err) {
+          return sendJson(res, 400, {
+            ok: false,
+            error: err?.message || 'Failed to send reply email. Check SMTP settings.',
+          });
+        }
       }
 
       if (pathname.startsWith('/api/admin/inquiries/') && (method === 'PATCH' || method === 'DELETE')) {

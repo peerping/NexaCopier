@@ -24,6 +24,7 @@ import {
   Layers,
   Receipt,
   Flag,
+  Mail,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { BlogPost } from '../data/blogPosts';
@@ -93,6 +94,14 @@ interface AdminAccount {
   latencyMs: number;
 }
 
+interface InquiryReply {
+  id: string;
+  message: string;
+  sentBy: string;
+  sentAt: string;
+  emailDelivered?: boolean;
+}
+
 interface AdminInquiry {
   id: string;
   name: string;
@@ -102,6 +111,7 @@ interface AdminInquiry {
   message: string;
   status: 'New' | 'Replied' | 'Resolved';
   createdAt: string;
+  replies?: InquiryReply[];
 }
 
 interface OverviewResponse {
@@ -379,6 +389,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     notify('Blog post deleted');
   };
 
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [openReplyId, setOpenReplyId] = useState<string | null>(null);
+  const [sendingReplyId, setSendingReplyId] = useState<string | null>(null);
+
   const handleUpdateInquiry = async (id: string, status: AdminInquiry['status']) => {
     await apiFetch(`/api/admin/inquiries/${id}`, {
       method: 'PATCH',
@@ -392,6 +406,30 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     await apiFetch(`/api/admin/inquiries/${id}`, { method: 'DELETE' });
     await loadOverview();
     notify('Inquiry deleted');
+  };
+
+  const handleSendInquiryReply = async (id: string) => {
+    const message = (replyDrafts[id] || '').trim();
+    if (!message) return;
+    setSendingReplyId(id);
+    try {
+      const res = await apiFetch(`/api/admin/inquiries/${id}/reply`, {
+        method: 'POST',
+        body: JSON.stringify({ message }),
+      });
+      if (!res?.ok) {
+        notify(res?.error || 'Failed to send email reply');
+        return;
+      }
+      setReplyDrafts((prev) => ({ ...prev, [id]: '' }));
+      setOpenReplyId(null);
+      await loadOverview();
+      notify(res.message || 'Reply sent via email!');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to send email reply');
+    } finally {
+      setSendingReplyId(null);
+    }
   };
 
   const handleSaveFaqs = async () => {
@@ -1653,51 +1691,146 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           )}
 
           {/* ===============================================================
-              INQUIRIES INBOX
+              INQUIRIES INBOX (WITH EMAIL REPLY & FULL REPLY HISTORY)
              =============================================================== */}
           {activeTab === 'inquiries' && data && (
             <div className="space-y-4">
-              <h1 className="text-xl font-extrabold">Contact Inquiries ({data.inquiries.length})</h1>
-              {data.inquiries.map((inq) => (
-                <div
-                  key={inq.id}
-                  className="rounded-2xl bg-white dark:bg-[#0C1017] border border-slate-200/70 dark:border-white/8 p-5 shadow-sm"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <span className="font-bold text-sm">{inq.name}</span>
-                      <span className="text-xs text-slate-400 ml-2">
-                        {inq.email} • {inq.phone}
-                      </span>
-                      <div className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 mt-0.5">
-                        {inq.subject}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h1 className="text-xl font-extrabold">Contact Inquiries ({data.inquiries.length})</h1>
+                  <p className="text-xs text-slate-400">
+                    Reply directly from here via support@nexacopier.com — all sent replies are saved below each message.
+                  </p>
+                </div>
+              </div>
+              {data.inquiries.map((inq) => {
+                const replies = Array.isArray(inq.replies) ? inq.replies : [];
+                const isReplying = openReplyId === inq.id;
+                const isSending = sendingReplyId === inq.id;
+                return (
+                  <div
+                    key={inq.id}
+                    className="rounded-2xl bg-white dark:bg-[#0C1017] border border-slate-200/70 dark:border-white/8 p-5 shadow-sm"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-sm">{inq.name}</span>
+                          <span className="text-xs text-slate-400">
+                            {inq.email} {inq.phone ? `• ${inq.phone}` : ''}
+                          </span>
+                          {replies.length > 0 && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                              {replies.length} {replies.length === 1 ? 'Reply' : 'Replies'}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                          {inq.subject}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setOpenReplyId(isReplying ? null : inq.id)}
+                          className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-bold transition"
+                        >
+                          <Mail className="w-3.5 h-3.5" />
+                          <span>{isReplying ? 'Hide Reply' : 'Reply'}</span>
+                        </button>
+                        <select
+                          value={inq.status}
+                          onChange={(e) =>
+                            handleUpdateInquiry(inq.id, e.target.value as AdminInquiry['status'])
+                          }
+                          className="rounded-lg bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-2.5 py-1 text-xs font-semibold"
+                        >
+                          <option value="New">New</option>
+                          <option value="Replied">Replied</option>
+                          <option value="Resolved">Resolved</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteInquiry(inq.id)}
+                          className="cursor-pointer p-1.5 text-slate-400 hover:text-rose-500"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <select
-                        value={inq.status}
-                        onChange={(e) =>
-                          handleUpdateInquiry(inq.id, e.target.value as AdminInquiry['status'])
-                        }
-                        className="rounded-lg bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-2.5 py-1 text-xs font-semibold"
-                      >
-                        <option value="New">New</option>
-                        <option value="Replied">Replied</option>
-                        <option value="Resolved">Resolved</option>
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteInquiry(inq.id)}
-                        className="cursor-pointer p-1.5 text-slate-400 hover:text-rose-500"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+
+                    {/* Customer Original Message */}
+                    <div className="mt-3 rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200/70 dark:border-white/8 p-3.5">
+                      <p className="text-sm text-slate-700 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
+                        {inq.message}
+                      </p>
+                      <div className="mt-2 text-[11px] font-mono text-slate-400">
+                        Received: {inq.createdAt}
+                      </div>
                     </div>
+
+                    {/* Full Reply History Thread */}
+                    {replies.length > 0 && (
+                      <div className="mt-3.5 space-y-2.5 pl-3 sm:pl-5 border-l-2 border-emerald-500/40">
+                        {replies.map((rep) => (
+                          <div
+                            key={rep.id}
+                            className="rounded-xl bg-emerald-500/[0.07] dark:bg-emerald-500/[0.09] border border-emerald-500/25 p-3.5"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] mb-1.5">
+                              <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                                Admin Reply ({rep.sentBy})
+                              </span>
+                              <span className="font-mono text-slate-500 dark:text-slate-400">
+                                {rep.sentAt} {rep.emailDelivered ? '• Email Sent ✓' : ''}
+                              </span>
+                            </div>
+                            <p className="text-sm text-slate-800 dark:text-slate-100 whitespace-pre-wrap leading-relaxed">
+                              {rep.message}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Inline Email Reply Composer */}
+                    {isReplying && (
+                      <div className="mt-4 pt-4 border-t border-slate-200/70 dark:border-white/10 space-y-2.5">
+                        <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                          Sending email reply to <span className="text-emerald-600 dark:text-emerald-400 font-mono">{inq.email}</span> from <span className="font-mono">support@nexacopier.com</span>
+                        </div>
+                        <textarea
+                          rows={3}
+                          placeholder={`Write your reply to ${inq.name}...`}
+                          value={replyDrafts[inq.id] || ''}
+                          onChange={(e) =>
+                            setReplyDrafts((prev) => ({ ...prev, [inq.id]: e.target.value }))
+                          }
+                          className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/15 focus:border-emerald-500 focus:outline-none px-4 py-3 text-sm"
+                        />
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setOpenReplyId(null)}
+                            className="cursor-pointer px-4 py-2 rounded-xl bg-slate-100 dark:bg-white/10 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-white/15 transition"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isSending || !(replyDrafts[inq.id] || '').trim()}
+                            onClick={() => handleSendInquiryReply(inq.id)}
+                            className="cursor-pointer inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-[#0D9488] via-[#10B981] to-[#059669] text-white font-bold text-xs shadow-sm disabled:opacity-50 transition"
+                          >
+                            <Mail className="w-3.5 h-3.5" />
+                            <span>{isSending ? 'Sending Email...' : 'Send Reply via Email'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">{inq.message}</p>
-                  <div className="mt-2 text-[11px] font-mono text-slate-400">{inq.createdAt}</div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
