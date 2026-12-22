@@ -1,0 +1,28 @@
+# NexaCopier.com
+
+> NexaCopier is a 100% cloud-hosted trade copier SaaS that copies trades in real time (under 20ms) across MetaTrader 4 (MT4), MetaTrader 5 (MT5), cTrader, DXtrade, Tradovate, NinjaTrader, Fortex, TradingView, LMax, and FXCM — with zero Windows VPS or Expert Advisor installation required.
+
+## Core Capabilities
+- **Cross-Platform Trade Copying:** MT4 → MT4, MT4 → MT5, MT5 → MT4, MT5 → MT5, plus cTrader, DXtrade, Tradovate, NinjaTrader, Fortex, and TradingView webhooks.
+- **1 Master to Many Slaves:** Connect 1 Master account to 1, 10, or 30 simultaneous Slave accounts across 200+ global brokers (Exness, Vantage, OctaFX, FTMO, XM, RoboForex, IC Markets, Pepperstone, Valetax, and custom broker servers).
+- **Automatic Symbol Mapping:** Automatically resolves broker-specific suffixes such as EURUSDm, XAUUSD.raw, XAUUSDc, GOLD.pro, and futures symbols.
+- **Prop-Firm Risk Controls:** Fixed Lot, Lot Multiplier, Risk % per Trade, Equity Ratio auto-scaling, and automated daily drawdown Equity Protector guards.
+- **7-Day Free Trial:** Try 2 connected cloud accounts (1 Master + 1 Slave) for 7 days with $0 due and no credit card required.
+
+## Transparent Pricing
+- **Starter ($19/month or $15/month billed annually):** 2 Connected Accounts (1 Master + 1 Slave, $9.50/acct), MT4/MT5/cTrader/DXtrade, Sub-20ms Cloud Execution, Auto Symbol Mapping.
+- **Pro Trader ($49/month or $39/month billed annually):** Up to 10 Connected Accounts ($4.90/acct), Unlimited Masters, All 10+ Platforms incl. Tradovate/NinjaTrader/Fortex, Sub-20ms Cloud Execution, Auto Symbol Mapping.
+- **Prop Firm Scale ($99/month or $79/month billed annually):** Up to 30 Simultaneous Accounts ($3.30/acct), All 10+ Platforms, Multi-Master Groups & Reverse Copying, Ultra-Low Latency Routing, Auto Symbol Mapping.
+
+## Key Pages
+- [Homepage](https://nexacopier.com/): Overview, live interactive sync simulator, pricing, FAQs, and testimonials.
+- [Blog & Guides](https://nexacopier.com/blog): Technical playbooks and tutorials on cloud trade copying and prop-firm scaling.
+- [Best Cloud Trade Copier for MT4 & MT5 Without a VPS (2026 Guide)](https://nexacopier.com/blog/best-cloud-trade-copier-mt4-mt5-no-vps-2026)
+- [How to Copy Trades Across Multiple Prop Firm Accounts Safely in 2026](https://nexacopier.com/blog/how-to-copy-trades-across-multiple-prop-firm-accounts-safely)
+- [MT4 to MT5 & Cross-Broker Trade Copying: Complete Setup & Symbol Mapping Guide](https://nexacopier.com/blog/mt4-to-mt5-trade-copier-cross-broker-symbol-mapping-guide)
+
+## Legal & Trust
+- [Privacy Policy](https://nexacopier.com/privacy-policy)
+- [Terms of Service](https://nexacopier.com/terms-of-service)
+- [Risk Disclosure](https://nexacopier.com/risk-disclosure)
+- [Refund Policy](https://nexacopier.com/refund-policy)

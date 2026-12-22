@@ -1,0 +1,51 @@
+# NexaCopier.com robots.txt
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /cockpit
+Disallow: /api/
+
+# Explicitly allow major search and AI answer engines
+User-agent: Googlebot
+Allow: /
+Disallow: /admin
+Disallow: /cockpit
+Disallow: /api/
+
+User-agent: Bingbot
+Allow: /
+Disallow: /admin
+Disallow: /cockpit
+Disallow: /api/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /cockpit
+Disallow: /api/
+
+User-agent: GPTBot
+Allow: /
+Disallow: /admin
+Disallow: /cockpit
+Disallow: /api/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /admin
+Disallow: /cockpit
+Disallow: /api/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /admin
+Disallow: /cockpit
+Disallow: /api/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /admin
+Disallow: /cockpit
+Disallow: /api/
+
+Sitemap: https://nexacopier.com/sitemap.xml

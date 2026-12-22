@@ -236,40 +236,110 @@ export function App() {
   const isBlog = isBlogIndex || Boolean(blogSlugMatch);
   const isHome = !isAdmin && !isCockpit && !isBlog && !activeLegalSlug;
 
-  // Dynamic SEO <title> and <meta name="description"> per URL route
+  // Dynamic On-Page SEO: <title>, <meta description>, robots, canonical, OG/Twitter tags & Article JSON-LD
   useEffect(() => {
+    const baseUrl = 'https://nexacopier.com';
     let title =
       'NexaCopier.com — Complete Cloud Trade Copier for MT4, MT5, cTrader, DXtrade, Tradovate, NinjaTrader, Fortex, TradingView & more';
     let desc =
       'One Trade. Every Account. Connected Instantly. Cloud Trade Copier for MT4, MT5, cTrader, DXtrade, Tradovate, NinjaTrader, Fortex, TradingView & more.';
+    let canonical = `${baseUrl}/`;
+    let ogImage = `${baseUrl}/og-image.jpg?v=2`;
+    let robots = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+    let activeArticle: BlogPost | null = null;
 
     if (isAdmin) {
       title = 'Backend Admin Panel — NexaCopier.com';
       desc = 'Manage NexaCopier users, subscriptions, cloud nodes, pricing, blog CMS, and inquiries.';
+      canonical = `${baseUrl}/admin`;
+      robots = 'noindex, nofollow';
     } else if (isCockpit) {
       title = 'Cloud Cockpit — NexaCopier.com';
       desc = 'Connect Master and Slave trading accounts across 10+ platforms in the NexaCopier Cloud Cockpit.';
+      canonical = `${baseUrl}/cockpit`;
+      robots = 'noindex, nofollow';
     } else if (blogSlugMatch) {
-      const post = liveBlogPosts.find((p) => p.slug === blogSlugMatch);
+      const post = liveBlogPosts.find((p) => p.slug === blogSlugMatch) || null;
+      canonical = `${baseUrl}/blog/${blogSlugMatch}`;
       if (post) {
+        activeArticle = post;
         title = `${post.title} | NexaCopier Blog`;
         desc = post.metaDescription;
+        if (post.bannerImage) {
+          ogImage = post.bannerImage.startsWith('http')
+            ? post.bannerImage
+            : `${baseUrl}${post.bannerImage}`;
+        }
       }
     } else if (isBlogIndex) {
       title = 'Blog & Cloud Trade Copying Guides — NexaCopier.com';
-      desc = 'Playbooks, TradingView webhook tutorials, and prop firm risk management guides from NexaCopier.';
+      desc = 'Playbooks, MT4 & MT5 setup guides, and prop firm risk management tutorials from NexaCopier.';
+      canonical = `${baseUrl}/blog`;
     } else if (activeLegalSlug) {
       const label = activeLegalSlug
         .split('-')
         .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
         .join(' ');
       title = `${label} — NexaCopier.com`;
+      canonical = `${baseUrl}/${activeLegalSlug}`;
     }
 
     document.title = title;
-    const metaDesc = document.querySelector('meta[name="description"]');
-    if (metaDesc) {
-      metaDesc.setAttribute('content', desc);
+
+    const setMeta = (selector: string, content: string) => {
+      const el = document.querySelector(selector);
+      if (el) el.setAttribute('content', content);
+    };
+    setMeta('meta[name="description"]', desc);
+    setMeta('meta[name="robots"]', robots);
+    setMeta('meta[property="og:title"]', title);
+    setMeta('meta[property="og:description"]', desc);
+    setMeta('meta[property="og:url"]', canonical);
+    setMeta('meta[property="og:image"]', ogImage);
+    setMeta('meta[property="og:image:secure_url"]', ogImage);
+    setMeta('meta[name="twitter:title"]', title);
+    setMeta('meta[name="twitter:description"]', desc);
+    setMeta('meta[name="twitter:image"]', ogImage);
+
+    const canonicalEl = document.querySelector('link[rel="canonical"]');
+    if (canonicalEl) {
+      canonicalEl.setAttribute('href', canonical);
+    }
+
+    // Dynamic Article + BreadcrumbList JSON-LD for /blog/:slug
+    const existingArticleLd = document.getElementById('nexa-article-ld');
+    if (existingArticleLd) existingArticleLd.remove();
+    if (activeArticle) {
+      const script = document.createElement('script');
+      script.id = 'nexa-article-ld';
+      script.type = 'application/ld+json';
+      script.text = JSON.stringify({
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'Article',
+            headline: activeArticle.title,
+            description: activeArticle.metaDescription,
+            image: ogImage,
+            author: { '@type': 'Organization', name: activeArticle.author },
+            publisher: {
+              '@type': 'Organization',
+              name: 'NexaCopier',
+              logo: { '@type': 'ImageObject', url: `${baseUrl}/favicon.svg` },
+            },
+            mainEntityOfPage: canonical,
+          },
+          {
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, name: 'Home', item: `${baseUrl}/` },
+              { '@type': 'ListItem', position: 2, name: 'Blog', item: `${baseUrl}/blog` },
+              { '@type': 'ListItem', position: 3, name: activeArticle.title, item: canonical },
+            ],
+          },
+        ],
+      });
+      document.head.appendChild(script);
     }
   }, [isAdmin, isCockpit, isBlogIndex, blogSlugMatch, activeLegalSlug, liveBlogPosts]);
 
