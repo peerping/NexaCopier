@@ -105,7 +105,7 @@ export const HowToSection: React.FC<HowToSectionProps> = ({ onLaunchCockpit }) =
         {/* 12-Col Equal-Height Layout: Luxurious Steps on Left, Circular Orbital Cloud Hub on Right */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-8 items-stretch">
           {/* Left: 4 Luxurious Interactive Steps */}
-          <div className="lg:col-span-6 flex flex-col justify-between gap-3.5 sm:gap-4 min-w-0">
+          <div className="lg:col-span-6 flex flex-col lg:justify-between gap-3.5 sm:gap-4 min-w-0">
             {STEPS.map((step, idx) => {
               const Icon = step.icon;
               const isSelected = activeStep === idx;
@@ -114,7 +114,7 @@ export const HowToSection: React.FC<HowToSectionProps> = ({ onLaunchCockpit }) =
                   key={step.number}
                   type="button"
                   onClick={() => setActiveStep(idx)}
-                  className={`cursor-pointer group relative flex-1 flex flex-col items-stretch justify-center w-full max-w-full min-w-0 text-left rounded-2xl p-4 sm:p-6 border overflow-hidden transition-all duration-300 ${
+                  className={`cursor-pointer group relative flex-none lg:flex-auto h-auto flex flex-col items-stretch justify-center w-full max-w-full min-w-0 text-left rounded-2xl p-4 sm:p-6 border transition-all duration-300 ${
                     isSelected
                       ? 'bg-gradient-to-br from-white via-emerald-50/50 to-teal-50/40 dark:from-[#0F1722] dark:via-emerald-500/[0.08] dark:to-[#0D131D] border-emerald-500/55 shadow-[0_14px_40px_rgba(16,185,129,0.14)] sm:-translate-y-0.5'
                       : 'bg-white/90 dark:bg-[#0C1018]/90 border-slate-200/90 dark:border-white/8 hover:border-emerald-500/35 hover:shadow-[0_10px_28px_rgba(15,23,42,0.06)] dark:hover:shadow-[0_10px_28px_rgba(0,0,0,0.35)] sm:hover:-translate-y-0.5'
