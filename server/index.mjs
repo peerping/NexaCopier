@@ -55,9 +55,10 @@ const SESSION_SECRET = process.env.NEXA_SESSION_SECRET || 'nexacopier-jwt-hmac-s
 let deployInProgress = false;
 let lastDeployLog = { status: 'idle', time: null, message: 'No deployments triggered yet.' };
 
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@nexacopier.com';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'NexaAdmin2026!';
-const VALID_ADMIN_TOKENS = new Set(['nx_admin_demo_token']);
+const PRIMARY_SUPER_ADMIN_EMAIL = 'paras88661@gmail.com';
+const ENV_ADMIN_EMAIL = (process.env.ADMIN_EMAIL || '').trim();
+const ENV_ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+const VALID_ADMIN_TOKENS = new Set();
 
 const DEFAULT_COPY_SETTINGS = {
   riskMode: 'Lot Multiplier',
@@ -208,11 +209,20 @@ function verifyAdminTokenSigned(token) {
   }
 }
 
-function isAdminAuthorized(req) {
+function isAdminAuthorized(req, db) {
   const auth = req.headers.authorization || '';
   const token = auth.replace(/^Bearer\s+/i, '').trim();
   if (!token) return false;
-  return VALID_ADMIN_TOKENS.has(token) || Boolean(verifyAdminTokenSigned(token));
+  if (VALID_ADMIN_TOKENS.has(token)) return true;
+  const decoded = verifyAdminTokenSigned(token);
+  if (!decoded?.email) return false;
+  const email = String(decoded.email).toLowerCase();
+  if (email === 'admin@nexacopier.com') return false;
+  if (ENV_ADMIN_EMAIL && email === ENV_ADMIN_EMAIL.toLowerCase()) return true;
+  if (db && Array.isArray(db.admins)) {
+    return db.admins.some((a) => String(a.email || '').toLowerCase() === email);
+  }
+  return true;
 }
 
 function getAuthenticatedUser(req, db) {
@@ -721,7 +731,7 @@ const server = http.createServer(async (req, res) => {
 
     // Admin SMTP Test Endpoint
     if (pathname === '/api/admin/smtp-test' && method === 'POST') {
-      if (!isAdminAuthorized(req)) {
+      if (!isAdminAuthorized(req, db)) {
         return sendJson(res, 401, { ok: false, error: 'Admin authentication required.' });
       }
       const body = await readBody(req);
@@ -1287,26 +1297,18 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 202, { ok: true, ...result });
     }
 
-    // Admin Login (Primary Super Admin + Additional Admins stored in SQLite)
+    // Admin Login (Authenticates against SQLite db.admins — no hardcoded default credentials)
     if (pathname === '/api/admin/login' && method === 'POST') {
       const body = await readBody(req);
       const email = String(body.email || '').trim().toLowerCase();
       const password = String(body.password || '');
 
-      if (email === ADMIN_EMAIL.toLowerCase() && password === ADMIN_PASSWORD) {
-        const token = createAdminToken(ADMIN_EMAIL, 'Super Admin');
-        VALID_ADMIN_TOKENS.add(token);
-        return sendJson(res, 200, {
-          ok: true,
-          token,
-          admin: { name: 'Primary Super Admin', email: ADMIN_EMAIL, role: 'Super Admin' },
-        });
-      }
-
       const teamAdmins = Array.isArray(db.admins) ? db.admins : [];
       const matched = teamAdmins.find((a) => String(a.email || '').toLowerCase() === email);
       if (matched && matched.passwordHash && verifyPassword(password, matched.passwordHash)) {
-        const token = createAdminToken(matched.email, matched.role || 'Admin');
+        const effectiveRole =
+          email === PRIMARY_SUPER_ADMIN_EMAIL ? 'Super Admin' : matched.role || 'Admin';
+        const token = createAdminToken(matched.email, effectiveRole);
         VALID_ADMIN_TOKENS.add(token);
         return sendJson(res, 200, {
           ok: true,
@@ -1315,8 +1317,23 @@ const server = http.createServer(async (req, res) => {
             id: matched.id,
             name: matched.name,
             email: matched.email,
-            role: matched.role || 'Admin',
+            role: effectiveRole,
           },
+        });
+      }
+
+      if (
+        ENV_ADMIN_EMAIL &&
+        ENV_ADMIN_PASSWORD &&
+        email === ENV_ADMIN_EMAIL.toLowerCase() &&
+        password === ENV_ADMIN_PASSWORD
+      ) {
+        const token = createAdminToken(ENV_ADMIN_EMAIL, 'Super Admin');
+        VALID_ADMIN_TOKENS.add(token);
+        return sendJson(res, 200, {
+          ok: true,
+          token,
+          admin: { name: 'Super Admin', email: ENV_ADMIN_EMAIL, role: 'Super Admin' },
         });
       }
 
@@ -1367,7 +1384,7 @@ const server = http.createServer(async (req, res) => {
 
     // All /api/admin/* routes require admin token
     if (pathname.startsWith('/api/admin/')) {
-      if (!isAdminAuthorized(req)) {
+      if (!isAdminAuthorized(req, db)) {
         return sendJson(res, 401, { ok: false, error: 'Unauthorized' });
       }
 
@@ -1388,7 +1405,7 @@ const server = http.createServer(async (req, res) => {
           users: db.users.map(sanitizeUser),
           accounts: db.accounts.map(({ encryptedPassword, ...safe }) => safe),
           admins: (Array.isArray(db.admins) ? db.admins : []).map(({ passwordHash, ...safe }) => safe),
-          primaryAdminEmail: ADMIN_EMAIL,
+          primaryAdminEmail: PRIMARY_SUPER_ADMIN_EMAIL,
         });
       }
 
@@ -1409,10 +1426,7 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 400, { ok: false, error: 'Admin password must be at least 6 characters.' });
         }
         if (!Array.isArray(db.admins)) db.admins = [];
-        if (
-          email === ADMIN_EMAIL.toLowerCase() ||
-          db.admins.some((a) => String(a.email || '').toLowerCase() === email)
-        ) {
+        if (db.admins.some((a) => String(a.email || '').toLowerCase() === email)) {
           return sendJson(res, 409, { ok: false, error: 'An admin with this email already exists.' });
         }
 
@@ -1420,7 +1434,7 @@ const server = http.createServer(async (req, res) => {
           id: `adm-${Date.now()}`,
           name,
           email,
-          role,
+          role: email === PRIMARY_SUPER_ADMIN_EMAIL ? 'Super Admin' : role,
           passwordHash: hashPassword(password),
           createdAt: new Date().toISOString().slice(0, 10),
         };
@@ -1437,7 +1451,14 @@ const server = http.createServer(async (req, res) => {
       if (pathname.startsWith('/api/admin/admins/') && (method === 'PATCH' || method === 'DELETE')) {
         const id = pathname.split('/').pop();
         if (!Array.isArray(db.admins)) db.admins = [];
+        const target = db.admins.find((a) => a.id === id);
         if (method === 'DELETE') {
+          if (target && String(target.email || '').toLowerCase() === PRIMARY_SUPER_ADMIN_EMAIL) {
+            return sendJson(res, 403, {
+              ok: false,
+              error: 'Primary Super Admin (paras88661@gmail.com) is protected and cannot be deleted.',
+            });
+          }
           db.admins = db.admins.filter((a) => a.id !== id);
           saveDb(db);
           return sendJson(res, 200, { ok: true, message: 'Admin removed.' });
@@ -1445,9 +1466,11 @@ const server = http.createServer(async (req, res) => {
         const body = await readBody(req);
         db.admins = db.admins.map((a) => {
           if (a.id !== id) return a;
+          const isPrimary = String(a.email || '').toLowerCase() === PRIMARY_SUPER_ADMIN_EMAIL;
           const updated = { ...a };
           if (body.name) updated.name = String(body.name).trim();
-          if (body.role) updated.role = String(body.role);
+          if (body.role && !isPrimary) updated.role = String(body.role);
+          if (isPrimary) updated.role = 'Super Admin';
           if (body.password && String(body.password).length >= 6) {
             updated.passwordHash = hashPassword(String(body.password));
           }

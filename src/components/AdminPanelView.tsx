@@ -561,7 +561,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               <input
                 type="email"
                 required
-                placeholder="admin@nexacopier.com"
+                placeholder="Enter admin email"
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
                 className="w-full rounded-xl bg-[#07090F] border border-[#181B24] focus:border-[#10B981] focus:outline-none px-4 py-3 text-sm"
@@ -629,7 +629,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           id: 'admins',
           label: 'Admins',
           icon: ShieldCheck,
-          badge: 1 + (data?.admins?.length || 0),
+          badge: data?.admins?.length || 0,
         },
       ],
     },
@@ -2024,7 +2024,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h1 className="text-xl font-extrabold">
-                    Admin Team &amp; Access ({1 + (data?.admins?.length || 0)})
+                    Admin Team &amp; Access ({data?.admins?.length || 0})
                   </h1>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                     View all administrators, create new admin logins, change roles, reset passwords, or revoke access.
@@ -2113,113 +2113,124 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               {/* All Admins Directory Card */}
               <div className="rounded-2xl bg-white dark:bg-[#0C1017] border border-slate-200/70 dark:border-white/8 p-6 shadow-sm space-y-3">
                 <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-400">
-                  All Administrators ({1 + (data?.admins?.length || 0)})
+                  All Administrators ({data?.admins?.length || 0})
                 </h2>
 
-                {/* Primary Super Admin (Protected) */}
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/25 px-4 py-3.5">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#34D399] to-[#059669] text-slate-950 font-extrabold flex items-center justify-center text-sm shrink-0">
-                      S
-                    </div>
-                    <div>
-                      <div className="text-sm font-extrabold">Primary Super Admin</div>
-                      <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                        {data?.primaryAdminEmail || 'admin@nexacopier.com'}
-                      </div>
-                    </div>
-                  </div>
-                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-                    Super Admin • Protected
-                  </span>
-                </div>
-
-                {/* Added Team Admins */}
                 {(data?.admins || []).length === 0 && (
                   <div className="rounded-xl border border-dashed border-slate-200 dark:border-white/10 p-5 text-center text-xs text-slate-400">
-                    No additional admins added yet. Use the form above to add your first team admin.
+                    No administrators found. Use the form above to add an admin account.
                   </div>
                 )}
 
-                {(data?.admins || []).map((adm) => (
-                  <div
-                    key={adm.id}
-                    className="rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200/80 dark:border-white/10 px-4 py-3.5 space-y-3"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-slate-200 dark:bg-white/10 text-emerald-600 dark:text-emerald-400 font-extrabold flex items-center justify-center text-sm shrink-0">
-                          {(adm.name || adm.email || 'A').charAt(0).toUpperCase()}
-                        </div>
-                        <div>
-                          <div className="text-sm font-bold">{adm.name}</div>
-                          <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                            {adm.email} • Added {adm.createdAt}
+                {(data?.admins || []).map((adm) => {
+                  const isOwner =
+                    adm.email.toLowerCase() ===
+                    (data?.primaryAdminEmail || 'paras88661@gmail.com').toLowerCase();
+                  return (
+                    <div
+                      key={adm.id}
+                      className={`rounded-xl border px-4 py-3.5 space-y-3 ${
+                        isOwner
+                          ? 'bg-emerald-500/[0.06] border-emerald-500/30'
+                          : 'bg-slate-50 dark:bg-[#080D0F] border-slate-200/80 dark:border-white/10'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <div
+                            className={`w-10 h-10 rounded-full font-extrabold flex items-center justify-center text-sm shrink-0 ${
+                              isOwner
+                                ? 'bg-gradient-to-br from-[#34D399] to-[#059669] text-slate-950'
+                                : 'bg-slate-200 dark:bg-white/10 text-emerald-600 dark:text-emerald-400'
+                            }`}
+                          >
+                            {(adm.name || adm.email || 'A').charAt(0).toUpperCase()}
+                          </div>
+                          <div>
+                            <div className="text-sm font-extrabold flex items-center gap-2">
+                              <span>{adm.name}</span>
+                              {isOwner && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                                  Owner • Protected
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                              {adm.email} • Added {adm.createdAt}
+                            </div>
                           </div>
                         </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {isOwner ? (
+                            <span className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                              Super Admin
+                            </span>
+                          ) : (
+                            <select
+                              value={adm.role}
+                              onChange={(e) =>
+                                handleUpdateAdmin(adm.id, {
+                                  role: e.target.value as AdminTeamMember['role'],
+                                })
+                              }
+                              className="rounded-lg bg-white dark:bg-[#0C1017] border border-slate-200 dark:border-white/10 px-2.5 py-1.5 text-xs font-bold"
+                            >
+                              <option value="Admin">Admin</option>
+                              <option value="Super Admin">Super Admin</option>
+                              <option value="Support Manager">Support Manager</option>
+                            </select>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResetAdminId(resetAdminId === adm.id ? null : adm.id);
+                              setResetAdminPassword('');
+                            }}
+                            className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-200/70 dark:bg-white/10 hover:bg-emerald-500/20 text-xs font-semibold transition"
+                          >
+                            <KeyRound className="w-3.5 h-3.5" />
+                            <span>Reset Pass</span>
+                          </button>
+
+                          {!isOwner && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteAdmin(adm.id)}
+                              className="cursor-pointer p-1.5 text-slate-400 hover:text-rose-500 transition"
+                              title="Remove admin"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        <select
-                          value={adm.role}
-                          onChange={(e) =>
-                            handleUpdateAdmin(adm.id, {
-                              role: e.target.value as AdminTeamMember['role'],
-                            })
-                          }
-                          className="rounded-lg bg-white dark:bg-[#0C1017] border border-slate-200 dark:border-white/10 px-2.5 py-1.5 text-xs font-bold"
-                        >
-                          <option value="Admin">Admin</option>
-                          <option value="Super Admin">Super Admin</option>
-                          <option value="Support Manager">Support Manager</option>
-                        </select>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setResetAdminId(resetAdminId === adm.id ? null : adm.id);
-                            setResetAdminPassword('');
-                          }}
-                          className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-200/70 dark:bg-white/10 hover:bg-emerald-500/20 text-xs font-semibold transition"
-                        >
-                          <KeyRound className="w-3.5 h-3.5" />
-                          <span>Reset Pass</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteAdmin(adm.id)}
-                          className="cursor-pointer p-1.5 text-slate-400 hover:text-rose-500 transition"
-                          title="Remove admin"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
+                      {resetAdminId === adm.id && (
+                        <div className="pt-2.5 border-t border-slate-200 dark:border-white/10 flex flex-wrap items-center gap-2">
+                          <input
+                            type="password"
+                            placeholder="Enter new password (min 6 chars)"
+                            value={resetAdminPassword}
+                            onChange={(e) => setResetAdminPassword(e.target.value)}
+                            className="flex-1 min-w-[200px] rounded-lg bg-white dark:bg-[#0C1017] border border-slate-200 dark:border-white/15 px-3 py-1.5 text-xs"
+                          />
+                          <button
+                            type="button"
+                            disabled={resetAdminPassword.length < 6}
+                            onClick={() =>
+                              handleUpdateAdmin(adm.id, { password: resetAdminPassword })
+                            }
+                            className="cursor-pointer px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs disabled:opacity-50"
+                          >
+                            Save Password
+                          </button>
+                        </div>
+                      )}
                     </div>
-
-                    {resetAdminId === adm.id && (
-                      <div className="pt-2.5 border-t border-slate-200 dark:border-white/10 flex flex-wrap items-center gap-2">
-                        <input
-                          type="password"
-                          placeholder="Enter new password (min 6 chars)"
-                          value={resetAdminPassword}
-                          onChange={(e) => setResetAdminPassword(e.target.value)}
-                          className="flex-1 min-w-[200px] rounded-lg bg-white dark:bg-[#0C1017] border border-slate-200 dark:border-white/15 px-3 py-1.5 text-xs"
-                        />
-                        <button
-                          type="button"
-                          disabled={resetAdminPassword.length < 6}
-                          onClick={() =>
-                            handleUpdateAdmin(adm.id, { password: resetAdminPassword })
-                          }
-                          className="cursor-pointer px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs disabled:opacity-50"
-                        >
-                          Save Password
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -2579,7 +2590,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-400 font-bold text-xs transition"
                 >
                   <ShieldCheck className="w-4 h-4" />
-                  <span>Open Admins ({1 + (data?.admins?.length || 0)}) →</span>
+                  <span>Open Admins ({data?.admins?.length || 0}) →</span>
                 </button>
               </div>
 
