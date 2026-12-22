@@ -164,6 +164,7 @@ export function loadDb() {
       const parsed = JSON.parse(fs.readFileSync(LEGACY_JSON_PATH, 'utf8'));
       if (!Array.isArray(parsed.orders)) parsed.orders = [];
       if (!Array.isArray(parsed.eaCommands)) parsed.eaCommands = [];
+      if (!Array.isArray(parsed.admins)) parsed.admins = [];
       if (!parsed.userCopySettings) parsed.userCopySettings = {};
       return parsed;
     } catch {
@@ -215,6 +216,7 @@ export function loadDb() {
     generalFaqs: getKv('generalFaqs', structuredClone(SEED_DATA.generalFaqs)),
     eaCommands: getKv('eaCommands', []),
     userCopySettings: getKv('userCopySettings', {}),
+    admins: getKv('admins', []),
     users,
     accounts,
     orders,
@@ -340,6 +342,7 @@ export function saveDb(db) {
     setKv('generalFaqs', db.generalFaqs || SEED_DATA.generalFaqs);
     setKv('eaCommands', db.eaCommands || []);
     setKv('userCopySettings', db.userCopySettings || {});
+    setKv('admins', db.admins || []);
 
     sqliteDb.exec('COMMIT');
   } catch (err) {

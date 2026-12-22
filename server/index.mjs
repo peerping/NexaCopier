@@ -176,10 +176,43 @@ async function readBody(req) {
   }
 }
 
+function createAdminToken(email, role) {
+  const payload = Buffer.from(
+    JSON.stringify({ adm: true, email, role, exp: Date.now() + 30 * 24 * 60 * 60 * 1000 })
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(payload)
+    .digest('base64url');
+  return `nxa.${payload}.${sig}`;
+}
+
+function verifyAdminTokenSigned(token) {
+  if (!token || !token.startsWith('nxa.')) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [, payload, sig] = parts;
+  const expectedSig = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(payload)
+    .digest('base64url');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expectedSig);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!decoded?.adm || (decoded.exp && decoded.exp < Date.now())) return null;
+    return decoded;
+  } catch {
+    return null;
+  }
+}
+
 function isAdminAuthorized(req) {
   const auth = req.headers.authorization || '';
   const token = auth.replace(/^Bearer\s+/i, '').trim();
-  return VALID_ADMIN_TOKENS.has(token);
+  if (!token) return false;
+  return VALID_ADMIN_TOKENS.has(token) || Boolean(verifyAdminTokenSigned(token));
 }
 
 function getAuthenticatedUser(req, db) {
@@ -1261,7 +1294,7 @@ const server = http.createServer(async (req, res) => {
       const password = String(body.password || '');
 
       if (email === ADMIN_EMAIL.toLowerCase() && password === ADMIN_PASSWORD) {
-        const token = `nx_admin_${crypto.randomBytes(16).toString('hex')}`;
+        const token = createAdminToken(ADMIN_EMAIL, 'Super Admin');
         VALID_ADMIN_TOKENS.add(token);
         return sendJson(res, 200, {
           ok: true,
@@ -1273,7 +1306,7 @@ const server = http.createServer(async (req, res) => {
       const teamAdmins = Array.isArray(db.admins) ? db.admins : [];
       const matched = teamAdmins.find((a) => String(a.email || '').toLowerCase() === email);
       if (matched && matched.passwordHash && verifyPassword(password, matched.passwordHash)) {
-        const token = `nx_admin_${crypto.randomBytes(16).toString('hex')}`;
+        const token = createAdminToken(matched.email, matched.role || 'Admin');
         VALID_ADMIN_TOKENS.add(token);
         return sendJson(res, 200, {
           ok: true,
