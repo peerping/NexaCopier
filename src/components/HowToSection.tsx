@@ -105,7 +105,7 @@ export const HowToSection: React.FC<HowToSectionProps> = ({ onLaunchCockpit }) =
         {/* 12-Col Equal-Height Layout: Luxurious Steps on Left, Circular Orbital Cloud Hub on Right */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-8 items-stretch">
           {/* Left: 4 Luxurious Interactive Steps */}
-          <div className="lg:col-span-6 flex flex-col justify-between gap-4">
+          <div className="lg:col-span-6 flex flex-col justify-between gap-3.5 sm:gap-4 min-w-0">
             {STEPS.map((step, idx) => {
               const Icon = step.icon;
               const isSelected = activeStep === idx;
@@ -114,33 +114,33 @@ export const HowToSection: React.FC<HowToSectionProps> = ({ onLaunchCockpit }) =
                   key={step.number}
                   type="button"
                   onClick={() => setActiveStep(idx)}
-                  className={`cursor-pointer group relative flex-1 flex flex-col justify-center w-full text-left rounded-2xl p-5 sm:p-6 border overflow-hidden transition-all duration-300 ${
+                  className={`cursor-pointer group relative flex-1 flex flex-col items-stretch justify-center w-full max-w-full min-w-0 text-left rounded-2xl p-4 sm:p-6 border overflow-hidden transition-all duration-300 ${
                     isSelected
-                      ? 'bg-gradient-to-br from-white via-emerald-50/50 to-teal-50/40 dark:from-[#0F1722] dark:via-emerald-500/[0.08] dark:to-[#0D131D] border-emerald-500/55 shadow-[0_14px_40px_rgba(16,185,129,0.14)] -translate-y-0.5'
-                      : 'bg-white/90 dark:bg-[#0C1018]/90 border-slate-200/90 dark:border-white/8 hover:border-emerald-500/35 hover:shadow-[0_10px_28px_rgba(15,23,42,0.06)] dark:hover:shadow-[0_10px_28px_rgba(0,0,0,0.35)] hover:-translate-y-0.5'
+                      ? 'bg-gradient-to-br from-white via-emerald-50/50 to-teal-50/40 dark:from-[#0F1722] dark:via-emerald-500/[0.08] dark:to-[#0D131D] border-emerald-500/55 shadow-[0_14px_40px_rgba(16,185,129,0.14)] sm:-translate-y-0.5'
+                      : 'bg-white/90 dark:bg-[#0C1018]/90 border-slate-200/90 dark:border-white/8 hover:border-emerald-500/35 hover:shadow-[0_10px_28px_rgba(15,23,42,0.06)] dark:hover:shadow-[0_10px_28px_rgba(0,0,0,0.35)] sm:hover:-translate-y-0.5'
                   }`}
                 >
                   {/* Luxury Active Emerald Left Accent Bar */}
                   <div
-                    className={`absolute left-0 top-4 bottom-4 w-1 rounded-r-full transition-all duration-300 ${
+                    className={`absolute left-0 top-3.5 bottom-3.5 w-1 rounded-r-full transition-all duration-300 ${
                       isSelected
                         ? 'bg-gradient-to-b from-emerald-400 via-emerald-500 to-teal-500 opacity-100'
                         : 'bg-emerald-500/40 opacity-0 group-hover:opacity-60'
                     }`}
                   />
 
-                  <div className="flex items-start gap-4 pl-1.5">
+                  <div className="flex items-start gap-3 sm:gap-4 pl-1.5 w-full min-w-0">
                     <div
-                      className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 font-bold text-sm transition-all duration-300 ${
+                      className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center shrink-0 font-bold text-sm transition-all duration-300 ${
                         isSelected
-                          ? 'bg-gradient-to-br from-[#34D399] to-[#059669] text-slate-950 shadow-[0_8px_24px_rgba(16,185,129,0.42)] scale-105'
+                          ? 'bg-gradient-to-br from-[#34D399] to-[#059669] text-slate-950 shadow-[0_8px_24px_rgba(16,185,129,0.42)]'
                           : 'bg-slate-50 dark:bg-white/[0.04] text-emerald-600 dark:text-emerald-400 border border-slate-200/80 dark:border-white/10 group-hover:border-emerald-500/35'
                       }`}
                     >
-                      <Icon className="w-5 h-5" />
+                      <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
+                    <div className="flex-1 min-w-0 max-w-full">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span
                           className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold tracking-wider ${
                             isSelected
@@ -150,20 +150,20 @@ export const HowToSection: React.FC<HowToSectionProps> = ({ onLaunchCockpit }) =
                         >
                           STEP {step.number}
                         </span>
-                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 hidden sm:inline">
+                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 hidden sm:inline truncate">
                           {step.short}
                         </span>
                       </div>
-                      <h3 className="mt-2 text-lg sm:text-[19px] font-extrabold tracking-tight text-slate-900 dark:text-white">
+                      <h3 className="mt-2 text-base sm:text-[19px] font-extrabold tracking-tight text-slate-900 dark:text-white break-words">
                         {step.title}
                       </h3>
-                      <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                      <p className="mt-1.5 text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed break-words whitespace-normal">
                         {step.description}
                       </p>
                       {isSelected && (
-                        <div className="mt-3.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                          <span>{step.highlight}</span>
+                        <div className="mt-3 flex sm:inline-flex items-start sm:items-center gap-1.5 max-w-full px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-[11px] sm:text-xs font-semibold leading-snug text-emerald-700 dark:text-emerald-300">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5 sm:mt-0" />
+                          <span className="min-w-0 break-words whitespace-normal">{step.highlight}</span>
                         </div>
                       )}
                     </div>
