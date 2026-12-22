@@ -2004,6 +2004,22 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     onClick={() =>
                       setSettingsDraft({
                         ...settingsDraft,
+                        smtpHost: 'smtp.resend.com',
+                        smtpPort: 465,
+                        smtpUser: 'resend',
+                        smtpFromEmail: settingsDraft.smtpFromEmail || 'support@nexacopier.com',
+                        smtpFromName: settingsDraft.smtpFromName || 'NexaCopier',
+                      })
+                    }
+                    className="cursor-pointer px-3 py-1 rounded-lg bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25 font-semibold transition"
+                  >
+                    Resend (smtp.resend.com:465)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSettingsDraft({
+                        ...settingsDraft,
                         smtpHost: 'smtp.hostinger.com',
                         smtpPort: 465,
                         smtpFromName: settingsDraft.smtpFromName || 'NexaCopier',
@@ -2063,11 +2079,11 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-semibold text-slate-400 mb-1">
-                      SMTP Username (Email)
+                      SMTP Username (e.g. resend or email)
                     </label>
                     <input
-                      type="email"
-                      placeholder="support@nexacopier.com"
+                      type="text"
+                      placeholder="resend"
                       value={settingsDraft.smtpUser || ''}
                       onChange={(e) =>
                         setSettingsDraft({ ...settingsDraft, smtpUser: e.target.value })
@@ -2114,10 +2130,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                           const res = await apiFetch('/api/admin/smtp-test', {
                             method: 'POST',
                             body: JSON.stringify({
-                              toEmail: settingsDraft.adminEmail || settingsDraft.smtpUser,
+                              toEmail: settingsDraft.supportEmail || settingsDraft.adminEmail || 'nexacopier@gmail.com',
                             }),
                           });
-                          notify(res.message || 'Test email sent!');
+                          if (!res?.ok) {
+                            notify(res?.error || 'SMTP test failed');
+                          } else {
+                            notify(res.message || 'Test email sent!');
+                          }
                         } catch (err) {
                           notify(err instanceof Error ? err.message : 'SMTP test failed');
                         }

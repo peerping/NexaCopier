@@ -686,11 +686,13 @@ const server = http.createServer(async (req, res) => {
 
     // Admin SMTP Test Endpoint
     if (pathname === '/api/admin/smtp-test' && method === 'POST') {
-      if (!verifyAdminToken(req)) {
+      if (!isAdminAuthorized(req)) {
         return sendJson(res, 401, { ok: false, error: 'Admin authentication required.' });
       }
       const body = await readBody(req);
-      const toEmail = String(body.toEmail || db.settings?.adminEmail || '').trim();
+      const toEmail = String(
+        body.toEmail || db.settings?.supportEmail || db.settings?.adminEmail || ''
+      ).trim();
       if (!toEmail || !toEmail.includes('@')) {
         return sendJson(res, 400, { ok: false, error: 'Please provide a valid recipient email.' });
       }
