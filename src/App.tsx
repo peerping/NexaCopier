@@ -239,8 +239,7 @@ export function App() {
   // Dynamic On-Page SEO: <title>, <meta description>, robots, canonical, OG/Twitter tags & Article JSON-LD
   useEffect(() => {
     const baseUrl = 'https://nexacopier.com';
-    let title =
-      'NexaCopier.com — Complete Cloud Trade Copier for MT4, MT5, cTrader, DXtrade, Tradovate, NinjaTrader, Fortex, TradingView & more';
+    let title = 'NexaCopier – Cloud Trade Copier for MT4 & MT5';
     let desc =
       'One Trade. Every Account. Connected Instantly. Cloud Trade Copier for MT4, MT5, cTrader, DXtrade, Tradovate, NinjaTrader, Fortex, TradingView & more.';
     let canonical = `${baseUrl}/`;
@@ -325,7 +324,7 @@ export function App() {
             publisher: {
               '@type': 'Organization',
               name: 'NexaCopier',
-              logo: { '@type': 'ImageObject', url: `${baseUrl}/favicon.svg` },
+              logo: { '@type': 'ImageObject', url: `${baseUrl}/favicon-192x192.png` },
             },
             mainEntityOfPage: canonical,
           },
