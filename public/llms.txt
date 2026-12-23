@@ -17,6 +17,7 @@
 ## Key Pages
 - [Homepage](https://nexacopier.com/): Overview, live interactive sync simulator, pricing, FAQs, and testimonials.
 - [Blog & Guides](https://nexacopier.com/blog): Technical playbooks and tutorials on cloud trade copying and prop-firm scaling.
+- [What Is a Forex Trade Copier and How Does It Work?](https://nexacopier.com/blog/what-is-a-forex-trade-copier-and-how-does-it-work)
 - [Best Cloud Trade Copier for MT4 & MT5 Without a VPS (2026 Guide)](https://nexacopier.com/blog/best-cloud-trade-copier-mt4-mt5-no-vps-2026)
 - [How to Copy Trades Across Multiple Prop Firm Accounts Safely in 2026](https://nexacopier.com/blog/how-to-copy-trades-across-multiple-prop-firm-accounts-safely)
 - [MT4 to MT5 & Cross-Broker Trade Copying: Complete Setup & Symbol Mapping Guide](https://nexacopier.com/blog/mt4-to-mt5-trade-copier-cross-broker-symbol-mapping-guide)

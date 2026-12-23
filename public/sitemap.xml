@@ -13,9 +13,19 @@
   </url>
   <url>
     <loc>https://nexacopier.com/blog</loc>
-    <lastmod>2026-12-22</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://nexacopier.com/blog/what-is-a-forex-trade-copier-and-how-does-it-work</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+    <image:image>
+      <image:loc>https://nexacopier.com/blog/what-is-a-forex-trade-copier.jpg</image:loc>
+      <image:title>What Is a Forex Trade Copier and How Does It Work?</image:title>
+    </image:image>
   </url>
   <url>
     <loc>https://nexacopier.com/blog/best-cloud-trade-copier-mt4-mt5-no-vps-2026</loc>

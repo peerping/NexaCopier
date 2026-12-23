@@ -151,6 +151,16 @@ function bootstrapIfEmpty() {
       }
     }
     saveDb(source);
+  } else {
+    // Auto-merge any newly shipped SEED_DATA.blog articles into existing SQLite kv_store
+    const currentBlog = getKv('blog', []);
+    if (Array.isArray(currentBlog) && Array.isArray(SEED_DATA.blog)) {
+      const existingSlugs = new Set(currentBlog.map((p) => p?.slug));
+      const newSeedPosts = SEED_DATA.blog.filter((p) => p?.slug && !existingSlugs.has(p.slug));
+      if (newSeedPosts.length > 0) {
+        setKv('blog', [...newSeedPosts, ...currentBlog]);
+      }
+    }
   }
 }
 
