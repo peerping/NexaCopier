@@ -9,3 +9,4 @@ server/data.json
 server/*.db
 server/*.db-wal
 server/*.db-shm
+youtube-video/
