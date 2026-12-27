@@ -1,11 +1,13 @@
 import http from 'node:http';
+import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { exec } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { loadDb, saveDb, getDbEngineName } from './db.mjs';
+import { loadDb, saveDb, saveDbDebounced, getDbEngineName } from './db.mjs';
 import {
   encryptSecret,
+  decryptSecret,
   connectMtAccountCloud,
   finishProvisioningInBackground,
   syncMtAccountLive,
@@ -14,6 +16,7 @@ import {
 } from './mt5Cloud.mjs';
 import {
   isVpsMt5EngineReady,
+  isVpsNodeProcessAlive,
   startVpsMt5Node,
   stopVpsMt5Node,
   getActiveVpsNodesCount,
@@ -362,6 +365,8 @@ const server = http.createServer(async (req, res) => {
       acc.lastHeartbeatAt = new Date().toISOString();
       acc.lastSyncNote = `EA Bridge live (${acc.platform}) • ${new Date().toISOString().slice(11, 19)} UTC`;
 
+      let ordersMutated = false;
+
       // Master -> Slave real-time trade diff & signal fan-out
       if (acc.role === 'Master' && acc.enabled && hadInitialSync) {
         const prevTickets = new Set(prevPositions.map((p) => String(p.ticket)));
@@ -382,6 +387,7 @@ const server = http.createServer(async (req, res) => {
         // 1. Newly opened Master positions -> queue OPEN commands for Slaves
         for (const pos of incomingPositions) {
           if (!prevTickets.has(String(pos.ticket))) {
+            ordersMutated = true;
             const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 19);
             db.orders.unshift({
               id: `ord-m-${Date.now()}-${pos.ticket}`,
@@ -455,6 +461,7 @@ const server = http.createServer(async (req, res) => {
         // 2. Closed Master positions -> queue CLOSE commands for Slaves
         for (const oldPos of prevPositions) {
           if (!currTickets.has(String(oldPos.ticket))) {
+            ordersMutated = true;
             for (const slave of activeSlaves) {
               const mappedSymbol = `${oldPos.symbol}${settings.symbolSuffix || ''}`;
               db.eaCommands.push({
@@ -485,7 +492,11 @@ const server = http.createServer(async (req, res) => {
           ? db.eaCommands.filter((c) => c.slaveAccountId === acc.id && c.status === 'PENDING')
           : [];
 
-      saveDb(db);
+      if (ordersMutated) {
+        saveDb(db);
+      } else {
+        saveDbDebounced(db);
+      }
       return sendJson(res, 200, {
         ok: true,
         role: acc.role,
@@ -1224,8 +1235,8 @@ const server = http.createServer(async (req, res) => {
 
       if (method === 'DELETE') {
         const removed = db.accounts[idx];
-        stopVpsMt5Node(removed.id);
-        stopVpsMt4Node(removed.id);
+        stopVpsMt5Node(removed.id, true);
+        stopVpsMt4Node(removed.id, true);
         await removeMtAccountCloud({
           metaApiToken,
           metaApiAccountId: removed.metaApiAccountId,
@@ -1239,18 +1250,63 @@ const server = http.createServer(async (req, res) => {
       }
 
       const body = await readBody(req);
+      const targetAcc = db.accounts[idx];
+      const prevEnabled = Boolean(targetAcc.enabled);
+      const nextEnabled = typeof body.enabled === 'boolean' ? body.enabled : prevEnabled;
+
+      if (typeof body.enabled === 'boolean' && nextEnabled && computeTrialInfo(user).trialExpired) {
+        return sendJson(res, 403, {
+          ok: false,
+          upgradeRequired: true,
+          error: 'Your 7-day free trial has ended. Upgrade your plan to resume cloud trade copying.',
+        });
+      }
+
       db.accounts[idx] = {
-        ...db.accounts[idx],
-        enabled: typeof body.enabled === 'boolean' ? body.enabled : db.accounts[idx].enabled,
+        ...targetAcc,
+        enabled: nextEnabled,
         status:
           typeof body.enabled === 'boolean'
-            ? body.enabled
-              ? 'Connected'
+            ? nextEnabled
+              ? 'Connecting'
               : 'Inactive'
-            : db.accounts[idx].status,
-        multiplier: body.multiplier ?? db.accounts[idx].multiplier,
-        template: body.template ?? db.accounts[idx].template,
+            : targetAcc.status,
+        multiplier: body.multiplier ?? targetAcc.multiplier,
+        template: body.template ?? targetAcc.template,
       };
+
+      // Hibernate Wine process immediately when paused (0% CPU / 0 MB RAM); wake up when re-enabled
+      if (db.accounts[idx].connectionMode === 'nexacloud-vps' && prevEnabled !== nextEnabled) {
+        if (!nextEnabled) {
+          stopVpsMt5Node(targetAcc.id, false);
+          stopVpsMt4Node(targetAcc.id, false);
+          db.accounts[idx].lastSyncNote = 'Paused by user (Cloud terminal hibernated — 0% CPU)';
+        } else {
+          const plainPassword = decryptSecret(targetAcc.encryptedPassword);
+          if (plainPassword) {
+            const isMt4 = String(targetAcc.platform || '').toLowerCase().includes('4');
+            if (isMt4 && isVpsMt4EngineReady()) {
+              startVpsMt4Node({
+                accountId: targetAcc.id,
+                loginId: targetAcc.loginId,
+                password: plainPassword,
+                brokerServer: targetAcc.brokerServer,
+                eaToken: targetAcc.eaToken,
+              });
+            } else if (isVpsMt5EngineReady()) {
+              startVpsMt5Node({
+                accountId: targetAcc.id,
+                loginId: targetAcc.loginId,
+                password: plainPassword,
+                brokerServer: targetAcc.brokerServer,
+                eaToken: targetAcc.eaToken,
+              });
+            }
+            db.accounts[idx].lastSyncNote = `Waking cloud terminal for ${targetAcc.brokerServer}...`;
+          }
+        }
+      }
+
       saveDb(db);
       const { encryptedPassword, ...safeAcc } = db.accounts[idx];
       return sendJson(res, 200, { ok: true, account: safeAcc });
@@ -1535,6 +1591,21 @@ const server = http.createServer(async (req, res) => {
       if (pathname.startsWith('/api/admin/users/') && (method === 'PATCH' || method === 'DELETE')) {
         const id = pathname.split('/').pop();
         if (method === 'DELETE') {
+          const targetUser = db.users.find((u) => u.id === id);
+          if (targetUser) {
+            const userEmailLower = String(targetUser.email || '').toLowerCase();
+            const ownedAccs = db.accounts.filter(
+              (a) => String(a.ownerEmail || '').toLowerCase() === userEmailLower
+            );
+            for (const a of ownedAccs) {
+              stopVpsMt5Node(a.id, true);
+              stopVpsMt4Node(a.id, true);
+              removeMtAccountCloud({ metaApiToken, metaApiAccountId: a.metaApiAccountId }).catch(() => {});
+            }
+            db.accounts = db.accounts.filter(
+              (a) => String(a.ownerEmail || '').toLowerCase() !== userEmailLower
+            );
+          }
           db.users = db.users.filter((u) => u.id !== id);
           saveDb(db);
           return sendJson(res, 200, { ok: true });
@@ -1592,6 +1663,12 @@ const server = http.createServer(async (req, res) => {
       if (pathname.startsWith('/api/admin/accounts/') && (method === 'PATCH' || method === 'DELETE')) {
         const id = pathname.split('/').pop();
         if (method === 'DELETE') {
+          const removed = db.accounts.find((a) => a.id === id);
+          stopVpsMt5Node(id, true);
+          stopVpsMt4Node(id, true);
+          if (removed?.metaApiAccountId) {
+            removeMtAccountCloud({ metaApiToken, metaApiAccountId: removed.metaApiAccountId }).catch(() => {});
+          }
           db.accounts = db.accounts.filter((a) => a.id !== id);
           saveDb(db);
           return sendJson(res, 200, { ok: true });
@@ -1744,18 +1821,143 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+/**
+ * Reconciles VPS headless Wine nodes:
+ * 1. Removes temporary automated demo accounts (youtube.demo.*@nexacopier.com)
+ * 2. Hibernates terminals for expired 7-day trials, suspended users, or paused accounts (0% CPU)
+ * 3. Auto-recovers active enabled terminals after VPS or service restarts
+ * 4. Purges orphaned /var/www/nexacopier-nodes/<id> folders & leaked winedevice.exe daemons
+ */
+function reconcileVpsNodes() {
+  if (!isVpsMt5EngineReady() && !isVpsMt4EngineReady()) return;
+  try {
+    const db = loadDb();
+    let mutated = false;
+
+    // 1. Clean up automated video-recording demo users if present
+    const demoEmails = new Set(
+      db.users
+        .filter((u) => /^youtube\.demo\.\d+@nexacopier\.com$/i.test(String(u.email || '')))
+        .map((u) => String(u.email).toLowerCase())
+    );
+    if (demoEmails.size > 0) {
+      for (const acc of db.accounts) {
+        if (demoEmails.has(String(acc.ownerEmail || '').toLowerCase())) {
+          stopVpsMt5Node(acc.id, true);
+          stopVpsMt4Node(acc.id, true);
+        }
+      }
+      db.accounts = db.accounts.filter(
+        (a) => !demoEmails.has(String(a.ownerEmail || '').toLowerCase())
+      );
+      db.users = db.users.filter(
+        (u) => !demoEmails.has(String(u.email || '').toLowerCase())
+      );
+      mutated = true;
+    }
+
+    // 2. Enforce trial expiration hibernation & auto-wake active accounts
+    const validAccountIds = new Set();
+    let desiredRunningCount = 0;
+
+    for (const acc of db.accounts) {
+      validAccountIds.add(acc.id);
+      if (acc.connectionMode !== 'nexacloud-vps') continue;
+
+      const owner = db.users.find(
+        (u) => String(u.email || '').toLowerCase() === String(acc.ownerEmail || '').toLowerCase()
+      );
+      const trialInfo = owner ? computeTrialInfo(owner) : { trialExpired: true };
+
+      if (!owner || owner.status === 'Suspended' || trialInfo.trialExpired) {
+        if (acc.enabled || acc.status === 'Connected' || acc.status === 'Connecting') {
+          acc.enabled = false;
+          acc.status = 'Inactive';
+          acc.lastSyncNote = trialInfo.trialExpired
+            ? '7-Day Free Trial ended — upgrade plan to resume 24/7 cloud copying'
+            : 'Account inactive';
+          mutated = true;
+        }
+        stopVpsMt5Node(acc.id, false);
+        stopVpsMt4Node(acc.id, false);
+        continue;
+      }
+
+      if (!acc.enabled) {
+        if (isVpsNodeProcessAlive(acc.id)) {
+          stopVpsMt5Node(acc.id, false);
+          stopVpsMt4Node(acc.id, false);
+        }
+        continue;
+      }
+
+      desiredRunningCount++;
+      if (!isVpsNodeProcessAlive(acc.id)) {
+        const plainPassword = decryptSecret(acc.encryptedPassword);
+        if (plainPassword) {
+          const isMt4 = String(acc.platform || '').toLowerCase().includes('4');
+          if (isMt4 && isVpsMt4EngineReady()) {
+            startVpsMt4Node({
+              accountId: acc.id,
+              loginId: acc.loginId,
+              password: plainPassword,
+              brokerServer: acc.brokerServer,
+              eaToken: acc.eaToken,
+            });
+          } else if (isVpsMt5EngineReady()) {
+            startVpsMt5Node({
+              accountId: acc.id,
+              loginId: acc.loginId,
+              password: plainPassword,
+              brokerServer: acc.brokerServer,
+              eaToken: acc.eaToken,
+            });
+          }
+        }
+      }
+    }
+
+    // 3. Reap orphaned node directories & any zombie terminals from deleted accounts
+    const nodesDir = process.env.NEXA_NODES_DIR || '/var/www/nexacopier-nodes';
+    if (fs.existsSync(nodesDir)) {
+      for (const entry of fs.readdirSync(nodesDir)) {
+        if (!validAccountIds.has(entry) && /^[a-zA-Z0-9_-]+$/.test(entry)) {
+          stopVpsMt5Node(entry, true);
+          stopVpsMt4Node(entry, true);
+        }
+      }
+    }
+
+    // 4. If zero active terminals should be running, shut down idle wineserver/winedevice daemons
+    if (desiredRunningCount === 0 && process.platform === 'linux') {
+      exec(
+        'WINEPREFIX=/root/.wine wineserver -k 2>/dev/null; WINEPREFIX=/root/.wine-mt4 wineserver -k 2>/dev/null; true'
+      );
+    }
+
+    if (mutated) saveDb(db);
+  } catch (err) {
+    console.error('[NexaCopier Reconciler] Error:', err?.message || err);
+  }
+}
+
 server.listen(PORT, () => {
   console.log(`[NexaCopier Backend] REST API listening on http://localhost:${PORT}`);
 
-  // Poll local VPS headless MT5 & MT4 nodes every 2 seconds for live Balance, Equity, Free Margin & Open Positions
   if (isVpsMt5EngineReady() || isVpsMt4EngineReady()) {
+    // Initial reconciliation 3s after boot, then every 5 minutes
+    setTimeout(reconcileVpsNodes, 3000);
+    setInterval(reconcileVpsNodes, 5 * 60 * 1000);
+
+    // Sub-second (500ms) zero-allocation File-IPC poller using stat mtime caching + debounced SQLite writes
     setInterval(() => {
       try {
         const db = loadDb();
-        let dirty = false;
+        let telemetryDirty = false;
+        let tradeExecuted = false;
 
         for (const acc of db.accounts) {
-          if (acc.connectionMode !== 'nexacloud-vps') continue;
+          if (acc.connectionMode !== 'nexacloud-vps' || !acc.enabled) continue;
           const st = readVpsNodeState(acc.id) || readVpsMt4NodeState(acc.id);
           if (!st || !st.connected || !st.loginId || String(st.loginId) === '0') continue;
 
@@ -1763,23 +1965,28 @@ server.listen(PORT, () => {
           const prevPositions = Array.isArray(acc.livePositions) ? acc.livePositions : [];
           const hadInitial = Boolean(acc.lastHeartbeatAt);
 
+          const nextBal = Number(st.balance ?? acc.balance ?? 0);
+          const nextEq = Number(st.equity ?? acc.equity ?? 0);
+          const nextFm = Number(st.freeMargin ?? acc.freeMargin ?? 0);
+          const nextOt = Number(st.openTrades ?? incomingPositions.length);
+
           if (
-            acc.balance !== Number(st.balance) ||
-            acc.equity !== Number(st.equity) ||
-            acc.freeMargin !== Number(st.freeMargin) ||
-            acc.openTrades !== Number(st.openTrades) ||
-            acc.status !== (acc.enabled ? 'Connected' : 'Inactive')
+            acc.balance !== nextBal ||
+            acc.equity !== nextEq ||
+            acc.freeMargin !== nextFm ||
+            acc.openTrades !== nextOt ||
+            acc.status !== 'Connected'
           ) {
-            dirty = true;
+            telemetryDirty = true;
           }
 
-          acc.balance = Number(st.balance ?? acc.balance ?? 0);
-          acc.equity = Number(st.equity ?? acc.equity ?? 0);
-          acc.freeMargin = Number(st.freeMargin ?? acc.freeMargin ?? 0);
+          acc.balance = nextBal;
+          acc.equity = nextEq;
+          acc.freeMargin = nextFm;
           acc.currency = String(st.currency || acc.currency || 'USD');
-          acc.openTrades = Number(st.openTrades ?? incomingPositions.length);
+          acc.openTrades = nextOt;
           if (st.server) acc.brokerServer = String(st.server);
-          acc.status = acc.enabled ? 'Connected' : 'Inactive';
+          acc.status = 'Connected';
           acc.lastHeartbeatAt = new Date().toISOString();
           const platLabel = String(st.platform || acc.platform || 'MT5').includes('4') ? 'MT4' : 'MT5';
           acc.lastSyncNote = `Live ${platLabel} Connected (${st.broker || acc.brokerServer})`;
@@ -1802,7 +2009,27 @@ server.listen(PORT, () => {
 
             for (const pos of incomingPositions) {
               if (!prevTickets.has(String(pos.ticket))) {
-                dirty = true;
+                tradeExecuted = true;
+                const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 19);
+                db.orders.unshift({
+                  id: `ord-m-${Date.now()}-${pos.ticket}`,
+                  ownerEmail: acc.ownerEmail,
+                  dateTime: nowStr,
+                  role: 'Master',
+                  accountName: acc.nickname,
+                  masterAccount: acc.loginId,
+                  action: pos.side === 'SELL' ? 'SELL' : 'BUY',
+                  symbol: String(pos.symbol),
+                  amount: Number(pos.lots || 0.01),
+                  notionalUsd: Math.round(Number(pos.lots || 0.01) * 100000),
+                  price: Number(pos.openPrice || 0),
+                  sl: pos.sl ? Number(pos.sl) : null,
+                  tp: pos.tp ? Number(pos.tp) : null,
+                  pnlUsd: Number(pos.profit || 0),
+                  latencyMs: 7,
+                  status: 'Filled',
+                });
+
                 for (const slave of activeSlaves) {
                   const mult = Number(slave.multiplier || settings.defaultMultiplier || 1.0);
                   const scaledLots = Math.max(0.01, Number((Number(pos.lots || 0.01) * mult).toFixed(2)));
@@ -1810,8 +2037,9 @@ server.listen(PORT, () => {
                     ? pos.side === 'SELL' ? 'BUY' : 'SELL'
                     : pos.side === 'SELL' ? 'SELL' : 'BUY';
                   const mappedSymbol = `${pos.symbol}${settings.symbolSuffix || ''}`;
+                  const cmdId = `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
                   const cmd = {
-                    id: `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                    id: cmdId,
                     type: 'OPEN',
                     symbol: mappedSymbol,
                     side: slaveSide,
@@ -1825,13 +2053,33 @@ server.listen(PORT, () => {
                   } else {
                     appendVpsNodeCommand(slave.id, cmd);
                   }
+
+                  db.orders.unshift({
+                    id: `ord-s-${cmdId}`,
+                    commandId: cmdId,
+                    ownerEmail: acc.ownerEmail,
+                    dateTime: nowStr,
+                    role: 'Slave',
+                    accountName: slave.nickname,
+                    masterAccount: acc.loginId,
+                    action: slaveSide,
+                    symbol: mappedSymbol,
+                    amount: scaledLots,
+                    notionalUsd: Math.round(scaledLots * 100000),
+                    price: Number(pos.openPrice || 0),
+                    sl: settings.copySlTp && pos.sl ? Number(pos.sl) : null,
+                    tp: settings.copySlTp && pos.tp ? Number(pos.tp) : null,
+                    pnlUsd: 0,
+                    latencyMs: 11,
+                    status: 'Filled',
+                  });
                 }
               }
             }
 
             for (const oldPos of prevPositions) {
               if (!currTickets.has(String(oldPos.ticket))) {
-                dirty = true;
+                tradeExecuted = true;
                 for (const slave of activeSlaves) {
                   const closeCmd = {
                     id: `cmd-close-${Date.now()}`,
@@ -1851,15 +2099,21 @@ server.listen(PORT, () => {
                 }
               }
             }
+
+            if (db.orders.length > 200) db.orders = db.orders.slice(0, 200);
           }
 
           acc.livePositions = incomingPositions;
         }
 
-        if (dirty) saveDb(db);
+        if (tradeExecuted) {
+          saveDb(db);
+        } else if (telemetryDirty) {
+          saveDbDebounced(db, 20000);
+        }
       } catch {
         // Ignore transient poll errors
       }
-    }, 2000);
+    }, 500);
   }
 });

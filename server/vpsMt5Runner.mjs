@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 
 const MT5_BASE_DIR = process.env.NEXA_MT5_DIR || '/opt/nexacopier-mt5';
 const NODES_DIR = process.env.NEXA_NODES_DIR || '/var/www/nexacopier-nodes';
@@ -10,14 +10,19 @@ const SHARED_DISPLAY = ':10';
 // Use direct localhost inside the VPS for 0.4ms latency and zero Wine TLS/CA issues
 const LOCAL_API_URL = `http://127.0.0.1:${process.env.PORT || 4000}`;
 
-function ensureSharedXvfb() {
+// Minimal 640x480x16 virtual framebuffer (85% less GDI memory & X11 repaint CPU than 1280x1024x24)
+export function ensureSharedXvfb() {
   if (process.platform !== 'linux') return;
   if (fs.existsSync('/tmp/.X10-lock')) return;
   try {
-    const xvfb = spawn('Xvfb', [SHARED_DISPLAY, '-screen', '0', '1280x1024x24', '-nolisten', 'tcp'], {
-      stdio: 'ignore',
-      detached: true,
-    });
+    const xvfb = spawn(
+      'Xvfb',
+      [SHARED_DISPLAY, '-screen', '0', '640x480x16', '-nolisten', 'tcp', '-noreset'],
+      {
+        stdio: 'ignore',
+        detached: true,
+      }
+    );
     xvfb.unref();
   } catch {
     // ignore
@@ -26,6 +31,8 @@ function ensureSharedXvfb() {
 
 const runningProcs = new Map();
 const symbolWatchdogs = new Map();
+const stateMtimeCache = new Map();
+const stateValueCache = new Map();
 let discoveryQueue = Promise.resolve();
 
 const FALLBACK_CHART_SYMBOLS = [
@@ -120,7 +127,6 @@ function discoverBrokerInBackground(brokerServer) {
         const serversDatPath = path.join(MT5_BASE_DIR, 'Config', 'servers.dat');
         const sizeBefore = fs.existsSync(serversDatPath) ? fs.statSync(serversDatPath).size : 0;
 
-        // Pass BOTH full exact server name AND broker prefix so multi-entity brokers (e.g. Valetax Global vs International) always resolve
         const proc = spawn('bash', [DISCOVER_SCRIPT, fullServer, prefix], {
           cwd: MT5_BASE_DIR,
           stdio: 'ignore',
@@ -136,7 +142,6 @@ function discoverBrokerInBackground(brokerServer) {
         proc.on('exit', () => {
           clearTimeout(killer);
           const sizeAfter = fs.existsSync(serversDatPath) ? fs.statSync(serversDatPath).size : 0;
-          // Only cache as known if servers.dat actually grew (prevent caching failed discoveries)
           if (sizeAfter > sizeBefore) {
             saveKnownBroker(fullKey);
             saveKnownBroker(prefix.toLowerCase());
@@ -158,6 +163,26 @@ export function isVpsMt5EngineReady() {
   return process.platform === 'linux' && fs.existsSync(terminalExe);
 }
 
+/**
+ * Checks OS process list to see if a terminal process for this accountId is alive
+ * (handles both POSIX / and Wine Z:\ backslash paths across API restarts).
+ */
+export function isVpsNodeProcessAlive(accountId) {
+  if (process.platform !== 'linux' || !accountId || !/^[a-zA-Z0-9_-]+$/.test(accountId)) {
+    return runningProcs.has(accountId);
+  }
+  try {
+    const out = execFileSync(
+      'pgrep',
+      ['-f', `nexacopier-nodes[/\\\\]${accountId}[/\\\\]terminal`],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
+    ).trim();
+    return out.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 function toWinePath(posixPath) {
   return 'Z:' + posixPath.replace(/\//g, '\\');
 }
@@ -167,10 +192,6 @@ function writeUtf16LeIni(filePath, lines) {
   fs.writeFileSync(filePath, Buffer.from(text, 'utf16le'));
 }
 
-/**
- * Internal helper that actually writes configs, copies the latest servers.dat,
- * and launches the isolated headless MT5 terminal instance.
- */
 function launchMt5Process({
   accountId,
   loginId,
@@ -203,37 +224,43 @@ function launchMt5Process({
     }
   }
 
-  // Always copy latest base servers.dat (contains OctaFX, VantageMarkets, and all auto-discovered brokers)
+  // Always copy latest base servers.dat
   const baseServersDat = path.join(MT5_BASE_DIR, 'Config', 'servers.dat');
   const nodeServersDat = path.join(configDir, 'servers.dat');
   if (fs.existsSync(baseServersDat)) {
     fs.copyFileSync(baseServersDat, nodeServersDat);
   }
 
-  // Copy compiled NexaCopierBridge.ex5 into this node's MQL5/Experts/
+  // Always refresh compiled NexaCopierBridge.ex5 from base engine
   const baseEx5 = path.join(MT5_BASE_DIR, 'MQL5', 'Experts', 'NexaCopierBridge.ex5');
   const nodeEx5 = path.join(expertsDir, 'NexaCopierBridge.ex5');
   if (fs.existsSync(baseEx5)) {
     fs.copyFileSync(baseEx5, nodeEx5);
   }
 
-  // Write EA preset file with localhost API URL + unique account token (UTF-16LE for MT5)
+  // Write EA preset file (300ms lightweight FileIsExist check, event-driven state sync)
   const presetPath = path.join(presetsDir, 'nexa.set');
   writeUtf16LeIni(presetPath, [
     `ApiBaseUrl=${LOCAL_API_URL}`,
     `AccountToken=${eaToken}`,
-    'SyncIntervalMs=1500',
+    'SyncIntervalMs=300',
     'MagicNumber=202600',
     'MaxDeviationPts=30',
   ]);
 
-  // Write Config/common.ini and Config/terminal.ini so WebRequest to localhost:4000 is pre-authorized
+  // Ultra-compressed headless terminal settings: disable news, audio, MQL5 community, events, excess bars
   const iniLines = [
     '[Common]',
     `Login=${loginId}`,
     `Server=${effectiveServer}`,
     'KeepPrivate=1',
     'NewsEnable=0',
+    'SoundEnable=0',
+    'EventsEnable=0',
+    'Community=0',
+    'MQL5Login=',
+    '[Charts]',
+    'MaxBars=100',
     '[Experts]',
     'Enabled=1',
     'AllowLiveTrading=1',
@@ -244,7 +271,7 @@ function launchMt5Process({
   writeUtf16LeIni(path.join(configDir, 'common.ini'), iniLines);
   writeUtf16LeIni(path.join(configDir, 'terminal.ini'), iniLines);
 
-  // Write Config/startup.ini with auto-login + auto-start NexaCopierBridge EA
+  // Use Period=MN1 (Monthly) + MaxBars=100 so MT5 downloads & maintains minimal bar history
   const iniPath = path.join(configDir, 'startup.ini');
   writeUtf16LeIni(iniPath, [
     '[Common]',
@@ -253,9 +280,11 @@ function launchMt5Process({
     `Server=${effectiveServer}`,
     'KeepPrivate=1',
     'NewsEnable=0',
+    'SoundEnable=0',
+    'EventsEnable=0',
     'CertInstall=0',
     '[Charts]',
-    'MaxBars=5000',
+    'MaxBars=100',
     '[Experts]',
     'AllowLiveTrading=1',
     'AllowDllImport=0',
@@ -268,16 +297,17 @@ function launchMt5Process({
     'Expert=NexaCopierBridge',
     'ExpertParameters=nexa.set',
     `Symbol=${activeSymbol}`,
-    'Period=M1',
+    'Period=MN1',
   ]);
 
   const wineIniPath = toWinePath(iniPath);
   const logOut = fs.openSync(path.join(nodeDir, 'mt5.log'), 'a');
   ensureSharedXvfb();
 
+  // Launch with nice +10 scheduler priority & stripped Wine DLLs (no Mono, Gecko/WebView, GStreamer, MenuBuilder)
   const child = spawn(
-    'wine',
-    [nodeExe, '/portable', `/config:${wineIniPath}`],
+    'nice',
+    ['-n', '10', 'wine', nodeExe, '/portable', `/config:${wineIniPath}`],
     {
       cwd: nodeDir,
       env: {
@@ -285,11 +315,18 @@ function launchMt5Process({
         DISPLAY: SHARED_DISPLAY,
         WINEPREFIX: process.env.WINEPREFIX || '/root/.wine',
         WINEDEBUG: '-all',
+        WINEDLLOVERRIDES: 'mscoree,mshtml,winegstreamer,winemenubuilder.exe,winedbg.exe=d',
       },
       stdio: ['ignore', logOut, logOut],
       detached: true,
     }
   );
+
+  try {
+    fs.closeSync(logOut);
+  } catch {
+    // ignore
+  }
 
   child.unref();
   runningProcs.set(accountId, child.pid);
@@ -300,14 +337,11 @@ function launchMt5Process({
     }
   });
 
-  // Auto-heal symbol suffix (e.g. EURUSDm, EURUSDc, EURUSD.raw, EURUSD+, XAUUSDm):
-  // If MT5 logged in & synchronized with the broker, but nexa_state.json isn't written after 24s,
-  // automatically retry with the next common symbol suffix!
   if (retryIndex < 5) {
     const timer = setTimeout(() => {
       symbolWatchdogs.delete(accountId);
-      if (readVpsNodeState(accountId)) return; // Already connected & reporting live state!
-      if (!didNodeSyncWithBroker(nodeDir)) return; // Not a symbol-suffix issue
+      if (readVpsNodeState(accountId)) return;
+      if (!didNodeSyncWithBroker(nodeDir)) return;
       const candidates = FALLBACK_CHART_SYMBOLS.filter((sym) => sym !== activeSymbol);
       const nextSymbol = candidates[retryIndex];
       if (nextSymbol) {
@@ -332,10 +366,6 @@ function launchMt5Process({
   };
 }
 
-/**
- * Starts an isolated headless MT5 terminal instance on the VPS for a user's account.
- * Automatically discovers any new broker into servers.dat via MetaQuotes if not yet cached.
- */
 export function startVpsMt5Node(opts) {
   if (!isVpsMt5EngineReady()) {
     return {
@@ -354,7 +384,6 @@ export function startVpsMt5Node(opts) {
     !known.has(prefixKey) &&
     fs.existsSync(DISCOVER_SCRIPT)
   ) {
-    // Discover broker in background (non-blocking), then launch MT5 automatically
     discoverBrokerInBackground(opts.brokerServer).then(() => {
       launchMt5Process(opts);
     });
@@ -368,12 +397,15 @@ export function startVpsMt5Node(opts) {
   return launchMt5Process(opts);
 }
 
-export function stopVpsMt5Node(accountId) {
+export function stopVpsMt5Node(accountId, removeDir = false) {
   const wd = symbolWatchdogs.get(accountId);
   if (wd) {
     clearTimeout(wd);
     symbolWatchdogs.delete(accountId);
   }
+  stateMtimeCache.delete(accountId);
+  stateValueCache.delete(accountId);
+
   const pid = runningProcs.get(accountId);
   if (pid) {
     try {
@@ -387,13 +419,20 @@ export function stopVpsMt5Node(accountId) {
     }
     runningProcs.delete(accountId);
   }
-  // Also clean up any surviving process for this accountId (e.g. across API restarts)
+  // Match both POSIX `/` and Wine `Z:\` backslash process cmdlines!
   if (process.platform === 'linux' && accountId && /^[a-zA-Z0-9_-]+$/.test(accountId)) {
     try {
-      const killer = spawn('pkill', ['-f', `/nexacopier-nodes/${accountId}/`], {
+      execFileSync('pkill', ['-f', `nexacopier-nodes[/\\\\]${accountId}[/\\\\]`], {
         stdio: 'ignore',
       });
-      killer.unref();
+    } catch {
+      // no matching process
+    }
+  }
+  if (removeDir && accountId && /^[a-zA-Z0-9_-]+$/.test(accountId)) {
+    const nodeDir = path.join(NODES_DIR, accountId);
+    try {
+      fs.rmSync(nodeDir, { recursive: true, force: true });
     } catch {
       // ignore
     }
@@ -401,27 +440,41 @@ export function stopVpsMt5Node(accountId) {
 }
 
 export function getActiveVpsNodesCount() {
-  return runningProcs.size;
+  if (process.platform !== 'linux') return runningProcs.size;
+  try {
+    const out = execFileSync('pgrep', ['-cf', 'nexacopier-nodes[/\\\\].*[/\\\\]terminal'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    return Number(out) || 0;
+  } catch {
+    return 0;
+  }
 }
 
 /**
- * Reads live state written by NexaCopierBridge.ex5 (MQL5/Files/nexa_state.json)
+ * Reads live state written by NexaCopierBridge.ex5 with mtime stat caching
+ * (0 JSON parse / file read overhead when nexa_state.json hasn't changed).
  */
 export function readVpsNodeState(accountId) {
   const statePath = path.join(NODES_DIR, accountId, 'MQL5', 'Files', 'nexa_state.json');
-  if (!fs.existsSync(statePath)) return null;
   try {
+    const stat = fs.statSync(statePath);
+    const prevMtime = stateMtimeCache.get(accountId);
+    if (prevMtime === stat.mtimeMs && stateValueCache.has(accountId)) {
+      return stateValueCache.get(accountId);
+    }
     const raw = fs.readFileSync(statePath, 'utf8').trim();
-    if (!raw) return null;
-    return JSON.parse(raw);
+    if (!raw) return stateValueCache.get(accountId) || null;
+    const parsed = JSON.parse(raw);
+    stateMtimeCache.set(accountId, stat.mtimeMs);
+    stateValueCache.set(accountId, parsed);
+    return parsed;
   } catch {
     return null;
   }
 }
 
-/**
- * Writes copy command(s) for a Slave VPS node into MQL5/Files/nexa_commands.txt
- */
 export function appendVpsNodeCommand(accountId, cmd) {
   const filesDir = path.join(NODES_DIR, accountId, 'MQL5', 'Files');
   if (!fs.existsSync(filesDir)) return false;

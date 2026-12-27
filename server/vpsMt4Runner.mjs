@@ -1,28 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
+import { ensureSharedXvfb } from './vpsMt5Runner.mjs';
 
 const MT4_BASE_DIR = process.env.NEXA_MT4_DIR || '/opt/nexacopier-mt4';
 const NODES_DIR = process.env.NEXA_NODES_DIR || '/var/www/nexacopier-nodes';
 const SHARED_DISPLAY = ':10';
 const LOCAL_API_URL = `http://127.0.0.1:${process.env.PORT || 4000}`;
 
-function ensureSharedXvfb() {
-  if (process.platform !== 'linux') return;
-  if (fs.existsSync('/tmp/.X10-lock')) return;
-  try {
-    const xvfb = spawn('Xvfb', [SHARED_DISPLAY, '-screen', '0', '1280x1024x24', '-nolisten', 'tcp'], {
-      stdio: 'ignore',
-      detached: true,
-    });
-    xvfb.unref();
-  } catch {
-    // ignore
-  }
-}
-
 const runningMt4Procs = new Map();
 const mt4Watchdogs = new Map();
+const mt4StateMtimeCache = new Map();
+const mt4StateValueCache = new Map();
 
 const FALLBACK_MT4_SYMBOLS = [
   'EURUSD',
@@ -42,9 +31,6 @@ export function isVpsMt4EngineReady() {
   return process.platform === 'linux' && fs.existsSync(terminalExe);
 }
 
-/**
- * Checks if an exact MT4 .srv config exists on the VPS for this broker server name.
- */
 export function hasMt4ServerFile(brokerServer) {
   const target = `${String(brokerServer || '').trim().toLowerCase()}.srv`;
   if (!target || target === '.srv') return false;
@@ -80,7 +66,6 @@ function didMt4NodeSync(nodeDir) {
 function copyMt4Servers(destConfigDir) {
   const srcConfigDir = path.join(MT4_BASE_DIR, 'config');
   if (!fs.existsSync(srcConfigDir)) return;
-  // Copy ONLY .srv files (do NOT copy stale servers.ini, which makes MT4 build 1492 ignore newly added .srv files!)
   for (const file of fs.readdirSync(srcConfigDir)) {
     if (file.toLowerCase().endsWith('.srv')) {
       try {
@@ -90,6 +75,26 @@ function copyMt4Servers(destConfigDir) {
       }
     }
   }
+}
+
+/**
+ * Strips multi-chart default indicators from nodeDir/profiles/default so MT4 opens ONLY
+ * the single lightweight MN1 startup chart instead of 4 indicator-heavy default charts!
+ */
+function prepareMinimalMt4Profile(nodeDir) {
+  const defaultProfileDir = path.join(nodeDir, 'profiles', 'default');
+  fs.mkdirSync(defaultProfileDir, { recursive: true });
+  try {
+    for (const f of fs.readdirSync(defaultProfileDir)) {
+      if (f.toLowerCase().endsWith('.chr')) {
+        fs.rmSync(path.join(defaultProfileDir, f), { force: true });
+      }
+    }
+  } catch {
+    // ignore
+  }
+  const templatesDir = path.join(nodeDir, 'templates');
+  fs.mkdirSync(templatesDir, { recursive: true });
 }
 
 function launchMt4Process({
@@ -112,7 +117,6 @@ function launchMt4Process({
   fs.mkdirSync(expertsDir, { recursive: true });
   fs.mkdirSync(presetsDir, { recursive: true });
 
-  // Hardlink terminal.exe into nodeDir so /portable uses nodeDir as its isolated Data Folder
   const baseExe = path.join(MT4_BASE_DIR, 'terminal.exe');
   const nodeExe = path.join(nodeDir, 'terminal.exe');
   if (!fs.existsSync(nodeExe)) {
@@ -123,39 +127,29 @@ function launchMt4Process({
     }
   }
 
-  // Copy profiles/ and templates/ from base MT4 so MT4 initializes cleanly
-  for (const sub of ['profiles', 'templates']) {
-    const srcSub = path.join(MT4_BASE_DIR, sub);
-    const dstSub = path.join(nodeDir, sub);
-    if (fs.existsSync(srcSub) && !fs.existsSync(dstSub)) {
-      fs.cpSync(srcSub, dstSub, { recursive: true });
-    }
-  }
-
-  // Copy all broker .srv files into nodeDir/config/
+  prepareMinimalMt4Profile(nodeDir);
   copyMt4Servers(configDir);
 
-  // Copy compiled NexaCopierBridge.ex4 into nodeDir/MQL4/Experts/
+  // Always refresh compiled NexaCopierBridge.ex4 from base engine
   const baseEx4 = path.join(MT4_BASE_DIR, 'MQL4', 'Experts', 'NexaCopierBridge.ex4');
   const nodeEx4 = path.join(expertsDir, 'NexaCopierBridge.ex4');
   if (fs.existsSync(baseEx4)) {
     fs.copyFileSync(baseEx4, nodeEx4);
   }
 
-  // Write preset file (MT4 uses ASCII/UTF-8 INI)
   fs.writeFileSync(
     path.join(presetsDir, 'nexa.set'),
     [
       `ApiBaseUrl=${LOCAL_API_URL}`,
       `AccountToken=${eaToken}`,
-      'SyncIntervalMs=1500',
+      'SyncIntervalMs=300',
       'MagicNumber=202600',
       'MaxDeviationPts=30',
     ].join('\r\n') + '\r\n',
     'utf8'
   );
 
-  // Write MT4 startup.ini (ASCII/UTF-8)
+  // Write MT4 startup.ini with Period=MN1 (Monthly), news disabled, DDE disabled
   const iniPath = path.join(configDir, 'startup.ini');
   fs.writeFileSync(
     iniPath,
@@ -167,7 +161,7 @@ function launchMt4Process({
       'EnableDDE=false',
       'EnableNews=false',
       `Symbol=${activeSymbol}`,
-      'Period=M1',
+      'Period=MN1',
       'Expert=NexaCopierBridge',
       'ExpertParameters=nexa.set',
       'ExpertsEnable=true',
@@ -182,8 +176,8 @@ function launchMt4Process({
   ensureSharedXvfb();
 
   const child = spawn(
-    'wine',
-    [nodeExe, '/portable', 'config/startup.ini'],
+    'nice',
+    ['-n', '10', 'wine', nodeExe, '/portable', 'config/startup.ini'],
     {
       cwd: nodeDir,
       env: {
@@ -191,11 +185,18 @@ function launchMt4Process({
         DISPLAY: SHARED_DISPLAY,
         WINEPREFIX: process.env.MT4_WINEPREFIX || '/root/.wine-mt4',
         WINEDEBUG: '-all',
+        WINEDLLOVERRIDES: 'mscoree,mshtml,winegstreamer,winemenubuilder.exe,winedbg.exe=d',
       },
       stdio: ['ignore', logOut, logOut],
       detached: true,
     }
   );
+
+  try {
+    fs.closeSync(logOut);
+  } catch {
+    // ignore
+  }
 
   child.unref();
   runningMt4Procs.set(accountId, child.pid);
@@ -206,7 +207,6 @@ function launchMt4Process({
     }
   });
 
-  // Auto-heal MT4 symbol suffix (EURUSD -> EURUSDm -> EURUSDc -> EURUSD.raw ...)
   if (retryIndex < 5) {
     const timer = setTimeout(() => {
       mt4Watchdogs.delete(accountId);
@@ -246,12 +246,15 @@ export function startVpsMt4Node(opts) {
   return launchMt4Process(opts);
 }
 
-export function stopVpsMt4Node(accountId) {
+export function stopVpsMt4Node(accountId, removeDir = false) {
   const wd = mt4Watchdogs.get(accountId);
   if (wd) {
     clearTimeout(wd);
     mt4Watchdogs.delete(accountId);
   }
+  mt4StateMtimeCache.delete(accountId);
+  mt4StateValueCache.delete(accountId);
+
   const pid = runningMt4Procs.get(accountId);
   if (pid) {
     try {
@@ -265,12 +268,20 @@ export function stopVpsMt4Node(accountId) {
     }
     runningMt4Procs.delete(accountId);
   }
+  // Crucial fix: match both POSIX `/` and Wine `Z:\var\www\nexacopier-nodes\<id>\terminal.exe` backslashes!
   if (process.platform === 'linux' && accountId && /^[a-zA-Z0-9_-]+$/.test(accountId)) {
     try {
-      const killer = spawn('pkill', ['-f', `/nexacopier-nodes/${accountId}/`], {
+      execFileSync('pkill', ['-f', `nexacopier-nodes[/\\\\]${accountId}[/\\\\]`], {
         stdio: 'ignore',
       });
-      killer.unref();
+    } catch {
+      // no matching process
+    }
+  }
+  if (removeDir && accountId && /^[a-zA-Z0-9_-]+$/.test(accountId)) {
+    const nodeDir = path.join(NODES_DIR, accountId);
+    try {
+      fs.rmSync(nodeDir, { recursive: true, force: true });
     } catch {
       // ignore
     }
@@ -279,11 +290,18 @@ export function stopVpsMt4Node(accountId) {
 
 export function readVpsMt4NodeState(accountId) {
   const statePath = path.join(NODES_DIR, accountId, 'MQL4', 'Files', 'nexa_state.json');
-  if (!fs.existsSync(statePath)) return null;
   try {
+    const stat = fs.statSync(statePath);
+    const prevMtime = mt4StateMtimeCache.get(accountId);
+    if (prevMtime === stat.mtimeMs && mt4StateValueCache.has(accountId)) {
+      return mt4StateValueCache.get(accountId);
+    }
     const raw = fs.readFileSync(statePath, 'utf8').trim();
-    if (!raw) return null;
-    return JSON.parse(raw);
+    if (!raw) return mt4StateValueCache.get(accountId) || null;
+    const parsed = JSON.parse(raw);
+    mt4StateMtimeCache.set(accountId, stat.mtimeMs);
+    mt4StateValueCache.set(accountId, parsed);
+    return parsed;
   } catch {
     return null;
   }

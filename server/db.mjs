@@ -10,12 +10,18 @@ const LEGACY_JSON_PATH = path.join(__dirname, 'data.json');
 
 let sqliteDb = null;
 let engineMode = 'json-fallback';
+let cachedDb = null;
+let debounceTimer = null;
+let pendingDirty = false;
 
 // Attempt to load Node.js built-in SQLite (Node 22.5+ / Node 24)
 try {
   const { DatabaseSync } = await import('node:sqlite');
   sqliteDb = new DatabaseSync(SQLITE_PATH);
   sqliteDb.exec('PRAGMA journal_mode = WAL;');
+  sqliteDb.exec('PRAGMA synchronous = NORMAL;');
+  sqliteDb.exec('PRAGMA temp_store = MEMORY;');
+  sqliteDb.exec('PRAGMA cache_size = -8000;');
   sqliteDb.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
@@ -107,74 +113,28 @@ function getKv(key, fallback) {
   }
 }
 
-function setKv(key, value) {
+const lastKvJsonCache = new Map();
+
+function setKvIfChanged(key, value) {
   if (!sqliteDb) return;
+  const serialized = JSON.stringify(value);
+  if (lastKvJsonCache.get(key) === serialized) return;
   sqliteDb
     .prepare(
       'INSERT INTO kv_store (key, valueJson) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET valueJson = excluded.valueJson'
     )
-    .run(key, JSON.stringify(value));
+    .run(key, serialized);
+  lastKvJsonCache.set(key, serialized);
 }
 
-function bootstrapIfEmpty() {
-  if (!sqliteDb) {
-    if (!fs.existsSync(LEGACY_JSON_PATH)) {
-      const initial = {
-        ...structuredClone(SEED_DATA),
-        orders: [],
-        eaCommands: [],
-        userCopySettings: {},
-      };
-      fs.writeFileSync(LEGACY_JSON_PATH, JSON.stringify(initial, null, 2), 'utf8');
-    }
-    return;
-  }
-
-  const userCount = sqliteDb.prepare('SELECT COUNT(*) AS c FROM users').get().c;
-  const hasSettings = sqliteDb.prepare("SELECT COUNT(*) AS c FROM kv_store WHERE key = 'settings'").get().c;
-
-  if (userCount === 0 && hasSettings === 0) {
-    // Migrate seamlessly from existing server/data.json if present, else use SEED_DATA
-    let source = {
-      ...structuredClone(SEED_DATA),
-      orders: [],
-      eaCommands: [],
-      userCopySettings: {},
-    };
-    if (fs.existsSync(LEGACY_JSON_PATH)) {
-      try {
-        const parsed = JSON.parse(fs.readFileSync(LEGACY_JSON_PATH, 'utf8'));
-        source = { ...source, ...parsed };
-        console.log('[NexaCopier DB] Migrated existing server/data.json into SQLite (nexacopier.db)');
-      } catch {
-        // Use seed data
-      }
-    }
-    saveDb(source);
-  } else {
-    // Auto-merge any newly shipped SEED_DATA.blog articles into existing SQLite kv_store
-    const currentBlog = getKv('blog', []);
-    if (Array.isArray(currentBlog) && Array.isArray(SEED_DATA.blog)) {
-      const existingSlugs = new Set(currentBlog.map((p) => p?.slug));
-      const newSeedPosts = SEED_DATA.blog.filter((p) => p?.slug && !existingSlugs.has(p.slug));
-      if (newSeedPosts.length > 0) {
-        setKv('blog', [...newSeedPosts, ...currentBlog]);
-      }
-    }
-  }
-}
-
-export function getDbEngineName() {
-  return engineMode;
-}
-
-export function loadDb() {
+function readDbFromDisk() {
   if (!sqliteDb) {
     try {
       const parsed = JSON.parse(fs.readFileSync(LEGACY_JSON_PATH, 'utf8'));
       if (!Array.isArray(parsed.orders)) parsed.orders = [];
       if (!Array.isArray(parsed.eaCommands)) parsed.eaCommands = [];
       if (!Array.isArray(parsed.admins)) parsed.admins = [];
+      if (!Array.isArray(parsed.payments)) parsed.payments = [];
       if (!parsed.userCopySettings) parsed.userCopySettings = {};
       return parsed;
     } catch {
@@ -182,6 +142,7 @@ export function loadDb() {
         ...structuredClone(SEED_DATA),
         orders: [],
         eaCommands: [],
+        payments: [],
         userCopySettings: {},
       };
     }
@@ -227,13 +188,14 @@ export function loadDb() {
     eaCommands: getKv('eaCommands', []),
     userCopySettings: getKv('userCopySettings', {}),
     admins: getKv('admins', []),
+    payments: getKv('payments', []),
     users,
     accounts,
     orders,
   };
 }
 
-export function saveDb(db) {
+function writeDbToDisk(db) {
   if (!sqliteDb) {
     fs.writeFileSync(LEGACY_JSON_PATH, JSON.stringify(db, null, 2), 'utf8');
     return;
@@ -241,7 +203,6 @@ export function saveDb(db) {
 
   sqliteDb.exec('BEGIN');
   try {
-    // Sync users table
     sqliteDb.exec('DELETE FROM users');
     const insUser = sqliteDb.prepare(`
       INSERT INTO users (
@@ -269,7 +230,6 @@ export function saveDb(db) {
       );
     }
 
-    // Sync accounts table
     sqliteDb.exec('DELETE FROM accounts');
     const insAcc = sqliteDb.prepare(`
       INSERT INTO accounts (
@@ -314,7 +274,6 @@ export function saveDb(db) {
       );
     }
 
-    // Sync orders table
     sqliteDb.exec('DELETE FROM orders');
     const insOrd = sqliteDb.prepare(`
       INSERT INTO orders (
@@ -344,15 +303,17 @@ export function saveDb(db) {
       );
     }
 
-    setKv('settings', db.settings || SEED_DATA.settings);
-    setKv('pricing', db.pricing || SEED_DATA.pricing);
-    setKv('inquiries', db.inquiries || []);
-    setKv('blog', db.blog || SEED_DATA.blog);
-    setKv('pricingFaqs', db.pricingFaqs || SEED_DATA.pricingFaqs);
-    setKv('generalFaqs', db.generalFaqs || SEED_DATA.generalFaqs);
-    setKv('eaCommands', db.eaCommands || []);
-    setKv('userCopySettings', db.userCopySettings || {});
-    setKv('admins', db.admins || []);
+    // Only rewrite kv_store rows whose JSON actually changed (skips re-writing blog/FAQs on account updates)
+    setKvIfChanged('settings', db.settings || SEED_DATA.settings);
+    setKvIfChanged('pricing', db.pricing || SEED_DATA.pricing);
+    setKvIfChanged('inquiries', db.inquiries || []);
+    setKvIfChanged('blog', db.blog || SEED_DATA.blog);
+    setKvIfChanged('pricingFaqs', db.pricingFaqs || SEED_DATA.pricingFaqs);
+    setKvIfChanged('generalFaqs', db.generalFaqs || SEED_DATA.generalFaqs);
+    setKvIfChanged('eaCommands', db.eaCommands || []);
+    setKvIfChanged('userCopySettings', db.userCopySettings || {});
+    setKvIfChanged('admins', db.admins || []);
+    setKvIfChanged('payments', db.payments || []);
 
     sqliteDb.exec('COMMIT');
   } catch (err) {
@@ -360,5 +321,130 @@ export function saveDb(db) {
     throw err;
   }
 }
+
+function bootstrapIfEmpty() {
+  if (!sqliteDb) {
+    if (!fs.existsSync(LEGACY_JSON_PATH)) {
+      const initial = {
+        ...structuredClone(SEED_DATA),
+        orders: [],
+        eaCommands: [],
+        payments: [],
+        userCopySettings: {},
+      };
+      fs.writeFileSync(LEGACY_JSON_PATH, JSON.stringify(initial, null, 2), 'utf8');
+    }
+    cachedDb = readDbFromDisk();
+    return;
+  }
+
+  const userCount = sqliteDb.prepare('SELECT COUNT(*) AS c FROM users').get().c;
+  const hasSettings = sqliteDb.prepare("SELECT COUNT(*) AS c FROM kv_store WHERE key = 'settings'").get().c;
+
+  if (userCount === 0 && hasSettings === 0) {
+    let source = {
+      ...structuredClone(SEED_DATA),
+      orders: [],
+      eaCommands: [],
+      payments: [],
+      userCopySettings: {},
+    };
+    if (fs.existsSync(LEGACY_JSON_PATH)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(LEGACY_JSON_PATH, 'utf8'));
+        source = { ...source, ...parsed };
+        console.log('[NexaCopier DB] Migrated existing server/data.json into SQLite (nexacopier.db)');
+      } catch {
+        // Use seed data
+      }
+    }
+    cachedDb = source;
+    writeDbToDisk(source);
+  } else {
+    const currentBlog = getKv('blog', []);
+    if (Array.isArray(currentBlog) && Array.isArray(SEED_DATA.blog)) {
+      const existingSlugs = new Set(currentBlog.map((p) => p?.slug));
+      const newSeedPosts = SEED_DATA.blog.filter((p) => p?.slug && !existingSlugs.has(p.slug));
+      if (newSeedPosts.length > 0) {
+        setKvIfChanged('blog', [...newSeedPosts, ...currentBlog]);
+      }
+    }
+    cachedDb = readDbFromDisk();
+  }
+}
+
+export function getDbEngineName() {
+  return engineMode;
+}
+
+/**
+ * Returns the live singleton in-memory database state (zero SQLite query / JSON-parse CPU per request).
+ */
+export function loadDb() {
+  if (!cachedDb) {
+    cachedDb = readDbFromDisk();
+  }
+  return cachedDb;
+}
+
+/**
+ * Immediately commits database state to SQLite (use for user/account/order/payment/admin mutations).
+ */
+export function saveDb(db) {
+  cachedDb = db;
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
+  pendingDirty = false;
+  writeDbToDisk(cachedDb);
+}
+
+/**
+ * Debounced SQLite commit for high-frequency floating equity/margin telemetry updates.
+ * Updates live in-memory state immediately (0ms latency for /api/cockpit) while batching disk I/O.
+ */
+export function saveDbDebounced(db, delayMs = 20000) {
+  cachedDb = db;
+  pendingDirty = true;
+  if (debounceTimer) return;
+  debounceTimer = setTimeout(() => {
+    debounceTimer = null;
+    if (pendingDirty && cachedDb) {
+      pendingDirty = false;
+      try {
+        writeDbToDisk(cachedDb);
+      } catch (err) {
+        console.error('[NexaCopier DB] Debounced flush error:', err?.message);
+      }
+    }
+  }, delayMs);
+  if (debounceTimer.unref) debounceTimer.unref();
+}
+
+export function flushDbSync() {
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
+  if (pendingDirty && cachedDb) {
+    pendingDirty = false;
+    try {
+      writeDbToDisk(cachedDb);
+    } catch {
+      // ignore on exit
+    }
+  }
+}
+
+process.on('exit', flushDbSync);
+process.on('SIGINT', () => {
+  flushDbSync();
+  process.exit(0);
+});
+process.on('SIGTERM', () => {
+  flushDbSync();
+  process.exit(0);
+});
 
 bootstrapIfEmpty();
