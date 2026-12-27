@@ -31,13 +31,14 @@ string JsonEscape(string s)
 
 void OptimizeHeadlessTerminal()
 {
-   ChartSetInteger(0, CHART_SHOW, false);
    ChartSetInteger(0, CHART_SHOW_GRID, false);
    ChartSetInteger(0, CHART_SHOW_VOLUMES, CHART_VOLUME_HIDE);
    ChartSetInteger(0, CHART_SHOW_OHLC, false);
    ChartSetInteger(0, CHART_SHOW_BID_LINE, false);
    ChartSetInteger(0, CHART_SHOW_ASK_LINE, false);
    ChartSetInteger(0, CHART_AUTOSCROLL, false);
+   ChartSetInteger(0, CHART_MODE, CHART_LINE);
+   ChartSetInteger(0, CHART_COLOR_CHART_LINE, clrNONE);
 }
 
 void PruneUnusedMarketWatchSymbols()
