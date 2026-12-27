@@ -13,7 +13,24 @@ const LOCAL_API_URL = `http://127.0.0.1:${process.env.PORT || 4000}`;
 // Minimal 640x480x16 virtual framebuffer (85% less GDI memory & X11 repaint CPU than 1280x1024x24)
 export function ensureSharedXvfb() {
   if (process.platform !== 'linux') return;
-  if (fs.existsSync('/tmp/.X10-lock')) return;
+  const lockFile = '/tmp/.X10-lock';
+  if (fs.existsSync(lockFile)) {
+    try {
+      const pid = Number(fs.readFileSync(lockFile, 'utf8').trim());
+      if (pid > 0) {
+        process.kill(pid, 0);
+        return; // Xvfb :10 is genuinely alive
+      }
+    } catch {
+      // Stale lockfile from exited Xvfb — remove it before respawning
+      try {
+        fs.rmSync(lockFile, { force: true });
+        fs.rmSync('/tmp/.X11-unix/X10', { force: true });
+      } catch {
+        // ignore
+      }
+    }
+  }
   try {
     const xvfb = spawn(
       'Xvfb',
