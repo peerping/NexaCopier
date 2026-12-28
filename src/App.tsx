@@ -12,6 +12,7 @@ import { Footer } from './components/Footer';
 import type { AuthUserProfile } from './components/AuthModal';
 import type { LegalSlug } from './components/LegalPageView';
 import { BLOG_POSTS, BlogPost } from './data/blogPosts';
+import { getSolutionBySlug } from './data/seoSolutions';
 import type { AdminPlan, FaqItem } from './components/AdminPanelView';
 
 // Route & modal code splitting: keeps homepage initial JS ultra-fast
@@ -26,6 +27,9 @@ const BlogView = lazy(() =>
 );
 const LegalPageView = lazy(() =>
   import('./components/LegalPageView').then((m) => ({ default: m.LegalPageView }))
+);
+const SolutionLandingView = lazy(() =>
+  import('./components/SolutionLandingView').then((m) => ({ default: m.SolutionLandingView }))
 );
 const AuthModal = lazy(() =>
   import('./components/AuthModal').then((m) => ({ default: m.AuthModal }))
@@ -223,10 +227,12 @@ export function App() {
   }, [currentPath, authChecking, authToken]);
 
   // Resolve current route
-  const slugCandidate = currentPath.replace(/^\//, '') as LegalSlug;
+  const rawSlug = currentPath.replace(/^\//, '');
+  const slugCandidate = rawSlug as LegalSlug;
   const activeLegalSlug: LegalSlug | null = LEGAL_SLUGS.includes(slugCandidate)
     ? slugCandidate
     : null;
+  const activeSolution = !activeLegalSlug ? getSolutionBySlug(rawSlug) : null;
   const isAdmin = currentPath === '/admin';
   const isCockpit = currentPath === '/cockpit';
   const isBlogIndex = currentPath === '/blog';
@@ -234,9 +240,9 @@ export function App() {
     ? currentPath.replace(/^\/blog\//, '')
     : null;
   const isBlog = isBlogIndex || Boolean(blogSlugMatch);
-  const isHome = !isAdmin && !isCockpit && !isBlog && !activeLegalSlug;
+  const isHome = !isAdmin && !isCockpit && !isBlog && !activeLegalSlug && !activeSolution;
 
-  // Dynamic On-Page SEO: <title>, <meta description>, robots, canonical, OG/Twitter tags & Article JSON-LD
+  // Dynamic On-Page SEO: <title>, <meta description>, robots, canonical, hreflang, OG/Twitter tags & JSON-LD
   useEffect(() => {
     const baseUrl = 'https://nexacopier.com';
     let title = 'NexaCopier – Cloud Trade Copier for MT4 & MT5';
@@ -257,6 +263,10 @@ export function App() {
       desc = 'Connect Master and Slave trading accounts across 10+ platforms in the NexaCopier Cloud Cockpit.';
       canonical = `${baseUrl}/cockpit`;
       robots = 'noindex, nofollow';
+    } else if (activeSolution) {
+      title = `${activeSolution.title} | NexaCopier`;
+      desc = activeSolution.metaDescription;
+      canonical = `${baseUrl}/${activeSolution.slug}`;
     } else if (blogSlugMatch) {
       const post = liveBlogPosts.find((p) => p.slug === blogSlugMatch) || null;
       canonical = `${baseUrl}/blog/${blogSlugMatch}`;
@@ -304,8 +314,11 @@ export function App() {
     if (canonicalEl) {
       canonicalEl.setAttribute('href', canonical);
     }
+    document.querySelectorAll('link[rel="alternate"][hreflang]').forEach((el) => {
+      el.setAttribute('href', canonical);
+    });
 
-    // Dynamic Article + BreadcrumbList JSON-LD for /blog/:slug
+    // Dynamic Article / Solution + FAQPage + Speakable + BreadcrumbList JSON-LD
     const existingArticleLd = document.getElementById('nexa-article-ld');
     if (existingArticleLd) existingArticleLd.remove();
     if (activeArticle) {
@@ -316,15 +329,18 @@ export function App() {
         '@context': 'https://schema.org',
         '@graph': [
           {
-            '@type': 'Article',
+            '@type': 'BlogPosting',
             headline: activeArticle.title,
             description: activeArticle.metaDescription,
             image: ogImage,
-            author: { '@type': 'Organization', name: activeArticle.author },
-            publisher: {
-              '@type': 'Organization',
-              name: 'NexaCopier',
-              logo: { '@type': 'ImageObject', url: `${baseUrl}/favicon-192x192.png` },
+            datePublished: '2026-12-15',
+            dateModified: '2026-12-28',
+            inLanguage: 'en-US',
+            author: { '@type': 'Organization', name: activeArticle.author, url: `${baseUrl}/` },
+            publisher: { '@id': `${baseUrl}/#organization` },
+            speakable: {
+              '@type': 'SpeakableSpecification',
+              cssSelector: ['article h1', 'article h2', 'article p'],
             },
             mainEntityOfPage: canonical,
           },
@@ -339,8 +355,50 @@ export function App() {
         ],
       });
       document.head.appendChild(script);
+    } else if (activeSolution) {
+      const script = document.createElement('script');
+      script.id = 'nexa-article-ld';
+      script.type = 'application/ld+json';
+      script.text = JSON.stringify({
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'TechArticle',
+            headline: activeSolution.title,
+            description: activeSolution.metaDescription,
+            image: ogImage,
+            datePublished: '2026-12-20',
+            dateModified: activeSolution.updatedDate,
+            inLanguage: 'en-US',
+            author: { '@id': `${baseUrl}/#organization` },
+            publisher: { '@id': `${baseUrl}/#organization` },
+            about: { '@id': `${baseUrl}/#software` },
+            speakable: {
+              '@type': 'SpeakableSpecification',
+              cssSelector: ['.geo-direct-answer', '.geo-faq-item'],
+            },
+            mainEntityOfPage: canonical,
+          },
+          {
+            '@type': 'FAQPage',
+            mainEntity: activeSolution.faqs.map((f) => ({
+              '@type': 'Question',
+              name: f.q,
+              acceptedAnswer: { '@type': 'Answer', text: f.a },
+            })),
+          },
+          {
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, name: 'Home', item: `${baseUrl}/` },
+              { '@type': 'ListItem', position: 2, name: activeSolution.navLabel, item: canonical },
+            ],
+          },
+        ],
+      });
+      document.head.appendChild(script);
     }
-  }, [isAdmin, isCockpit, isBlogIndex, blogSlugMatch, activeLegalSlug, liveBlogPosts]);
+  }, [isAdmin, isCockpit, isBlogIndex, blogSlugMatch, activeLegalSlug, activeSolution, liveBlogPosts]);
 
   const headerActiveView: ActiveView = isCockpit
     ? 'cockpit'
@@ -382,6 +440,7 @@ export function App() {
 
           <CrossPlatformSyncSection
             onStartTrial={() => handleSelectPlanOrTrial('7-Day Free Trial')}
+            onNavigatePath={navigatePath}
           />
 
           <LeadingCopierBanner />
@@ -479,6 +538,14 @@ export function App() {
 
         {activeLegalSlug && (
           <LegalPageView slug={activeLegalSlug} onNavigatePath={navigatePath} />
+        )}
+
+        {activeSolution && (
+          <SolutionLandingView
+            solution={activeSolution}
+            onNavigatePath={navigatePath}
+            onStartTrial={() => handleSelectPlanOrTrial('7-Day Free Trial')}
+          />
         )}
       </Suspense>
 

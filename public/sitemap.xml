@@ -3,23 +3,63 @@
         xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://nexacopier.com/</loc>
-    <lastmod>2026-12-22</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
     <image:image>
       <image:loc>https://nexacopier.com/og-image.jpg</image:loc>
-      <image:title>NexaCopier.com — Complete Cloud Trade Copier for MT4, MT5, cTrader, DXtrade, Tradovate, NinjaTrader, Fortex &amp; TradingView</image:title>
+      <image:title>NexaCopier – Cloud Trade Copier for MT4 &amp; MT5</image:title>
     </image:image>
   </url>
+
+  <!-- High-Intent USA & Global Cloud Trade Copier Solution Pillar Pages -->
+  <url>
+    <loc>https://nexacopier.com/mt5-to-mt5-trade-copier</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.95</priority>
+  </url>
+  <url>
+    <loc>https://nexacopier.com/mt5-to-mt4-trade-copier</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.95</priority>
+  </url>
+  <url>
+    <loc>https://nexacopier.com/one-master-to-multiple-slave-accounts</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.95</priority>
+  </url>
+  <url>
+    <loc>https://nexacopier.com/prop-firm-trade-copier-usa</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.95</priority>
+  </url>
+  <url>
+    <loc>https://nexacopier.com/tradingview-to-mt5-mt4-copier</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.95</priority>
+  </url>
+  <url>
+    <loc>https://nexacopier.com/cloud-trade-copier-vs-vps-copier</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.95</priority>
+  </url>
+
+  <!-- Engineering & Trade Copying Blog Guides -->
   <url>
     <loc>https://nexacopier.com/blog</loc>
-    <lastmod>2026-12-23</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
     <loc>https://nexacopier.com/blog/what-is-a-forex-trade-copier-and-how-does-it-work</loc>
-    <lastmod>2026-12-23</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
     <image:image>
@@ -29,7 +69,7 @@
   </url>
   <url>
     <loc>https://nexacopier.com/blog/best-cloud-trade-copier-mt4-mt5-no-vps-2026</loc>
-    <lastmod>2026-12-21</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.85</priority>
     <image:image>
@@ -39,7 +79,7 @@
   </url>
   <url>
     <loc>https://nexacopier.com/blog/how-to-copy-trades-across-multiple-prop-firm-accounts-safely</loc>
-    <lastmod>2026-12-18</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.85</priority>
     <image:image>
@@ -49,7 +89,7 @@
   </url>
   <url>
     <loc>https://nexacopier.com/blog/mt4-to-mt5-trade-copier-cross-broker-symbol-mapping-guide</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.85</priority>
     <image:image>
@@ -57,33 +97,35 @@
       <image:title>MT4 to MT5 &amp; Cross-Broker Trade Copying: Complete Setup &amp; Symbol Mapping Guide</image:title>
     </image:image>
   </url>
+
+  <!-- Legal & Trust Pages -->
   <url>
     <loc>https://nexacopier.com/privacy-policy</loc>
-    <lastmod>2026-12-22</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.4</priority>
   </url>
   <url>
     <loc>https://nexacopier.com/terms-of-service</loc>
-    <lastmod>2026-12-22</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.4</priority>
   </url>
   <url>
     <loc>https://nexacopier.com/trademarks-disclaimer</loc>
-    <lastmod>2026-12-22</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
     <loc>https://nexacopier.com/risk-disclosure</loc>
-    <lastmod>2026-12-22</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.4</priority>
   </url>
   <url>
     <loc>https://nexacopier.com/refund-policy</loc>
-    <lastmod>2026-12-22</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.4</priority>
   </url>

@@ -20,9 +20,11 @@
     <link rel="manifest" href="/site.webmanifest" />
     <meta
       name="keywords"
-      content="cloud trade copier, MT4 trade copier, MT5 trade copier, MT4 to MT5 copier, prop firm trade copier, copy trades without VPS, cTrader trade copier, DXtrade copier, Tradovate copier, cross broker trade copier, automatic symbol mapping, NexaCopier"
+      content="cloud trade copier, MT5 to MT5 trade copier, MT5 to MT4 trade copier, MT4 to MT5 copier, one master to multiple slave accounts copier, US prop firm trade copier, Tradovate NinjaTrader DXtrade cTrader trade copier, TradingView to MT5 webhook copier, copy trades without VPS, automatic symbol mapping, NexaCopier"
     />
     <meta name="author" content="NexaCopier.com" />
+    <meta name="geo.region" content="US" />
+    <meta name="geo.placename" content="United States" />
     <meta name="msvalidate.01" content="26725FD6C32C6144656947A0EAC621A8" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="theme-color" content="#10B981" />
@@ -30,6 +32,8 @@
     <link rel="alternate" hreflang="en-us" href="https://nexacopier.com/" />
     <link rel="alternate" hreflang="en" href="https://nexacopier.com/" />
     <link rel="alternate" hreflang="x-default" href="https://nexacopier.com/" />
+    <link rel="alternate" type="text/markdown" href="https://nexacopier.com/llms.txt" title="NexaCopier AI & LLM Summary" />
+    <link rel="alternate" type="text/markdown" href="https://nexacopier.com/llms-full.txt" title="NexaCopier Complete Technical Reference for AI Agents" />
 
     <!-- Open Graph / WhatsApp / Facebook / LinkedIn -->
     <meta property="og:type" content="website" />
@@ -66,7 +70,7 @@
     />
     <meta name="twitter:image" content="https://nexacopier.com/og-image.jpg?v=2" />
 
-    <!-- Structured Data (JSON-LD): Organization, SoftwareApplication, WebSite & FAQPage -->
+    <!-- Structured Data (JSON-LD): Full GEO Entity Graph (Organization, WebSite, SoftwareApplication & FAQPage) -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -75,66 +79,122 @@
             "@type": "Organization",
             "@id": "https://nexacopier.com/#organization",
             "name": "NexaCopier",
+            "alternateName": "NexaCopier.com",
             "url": "https://nexacopier.com/",
+            "foundingDate": "2025",
             "logo": {
               "@type": "ImageObject",
-              "url": "https://nexacopier.com/favicon-192x192.png",
-              "width": 192,
-              "height": 192
+              "url": "https://nexacopier.com/favicon-512x512.png",
+              "width": 512,
+              "height": 512
             },
             "image": "https://nexacopier.com/og-image.jpg?v=2",
-            "description": "100% cloud-hosted multi-platform trade copier SaaS for MT4, MT5, cTrader, DXtrade, Tradovate, NinjaTrader, Fortex, and TradingView."
+            "description": "NexaCopier is a 100% cloud-hosted multi-platform trade copier SaaS delivering sub-20ms direct-socket execution across MT4, MT5, cTrader, DXtrade, Tradovate, NinjaTrader, Fortex, and TradingView without a Windows VPS.",
+            "email": "support@nexacopier.com",
+            "contactPoint": {
+              "@type": "ContactPoint",
+              "contactType": "customer support",
+              "email": "support@nexacopier.com",
+              "availableLanguage": ["en-US", "en"],
+              "areaServed": ["US", "GB", "CA", "AU", "Worldwide"]
+            },
+            "areaServed": [
+              { "@type": "Country", "name": "United States" },
+              { "@type": "Country", "name": "United Kingdom" },
+              { "@type": "Country", "name": "Canada" },
+              { "@type": "Country", "name": "Australia" },
+              { "@type": "Place", "name": "Worldwide" }
+            ],
+            "knowsAbout": [
+              "MT5 to MT5 Cloud Trade Copier",
+              "MT5 to MT4 Cross-Platform Trade Copier",
+              "MT4 to MT5 Trade Copier",
+              "One Master to Multiple Slave Accounts Trade Copying",
+              "US Prop Firm Trade Copier (Tradovate, NinjaTrader, DXtrade, cTrader, MT5)",
+              "TradingView Webhook to MT5 and MT4 Automation",
+              "Automatic Cross-Broker Symbol Suffix Mapping",
+              "Zero-VPS Cloud Trade Synchronization"
+            ],
+            "sameAs": [
+              "https://www.saashub.com/nexacopier-alternatives"
+            ]
           },
           {
             "@type": "WebSite",
             "@id": "https://nexacopier.com/#website",
             "url": "https://nexacopier.com/",
             "name": "NexaCopier",
-            "alternateName": "NexaCopier.com",
+            "alternateName": "NexaCopier – Cloud Trade Copier for MT4 & MT5",
             "publisher": { "@id": "https://nexacopier.com/#organization" },
-            "inLanguage": "en-US"
+            "inLanguage": "en-US",
+            "potentialAction": {
+              "@type": "SearchAction",
+              "target": {
+                "@type": "EntryPoint",
+                "urlTemplate": "https://nexacopier.com/blog?q={search_term_string}"
+              },
+              "query-input": "required name=search_term_string"
+            }
           },
           {
             "@type": "SoftwareApplication",
             "@id": "https://nexacopier.com/#software",
             "name": "NexaCopier Cloud Trade Copier",
             "applicationCategory": "FinanceApplication",
-            "operatingSystem": "Web, Cloud (No VPS Required)",
+            "applicationSubCategory": "Cloud Trade Copier Software",
+            "operatingSystem": "Web Browser, iOS, Android, macOS, Windows (100% Cloud Hosted — No VPS Required)",
+            "softwareVersion": "3.0",
             "url": "https://nexacopier.com/",
             "image": "https://nexacopier.com/og-image.jpg?v=2",
-            "description": "Copy trades in under 20ms across MT4, MT5, cTrader, DXtrade, Tradovate, NinjaTrader, Fortex, and TradingView with automatic symbol mapping and prop-firm drawdown protection.",
+            "screenshot": "https://nexacopier.com/og-image.jpg?v=2",
+            "provider": { "@id": "https://nexacopier.com/#organization" },
+            "description": "NexaCopier mirrors trades from 1 Master account to up to 30+ simultaneous Slave accounts in 9–18ms across MetaTrader 5 (MT5), MetaTrader 4 (MT4), cTrader, DXtrade, Tradovate, NinjaTrader, Fortex, and TradingView webhooks with automatic symbol suffix mapping and prop-firm drawdown protection.",
             "featureList": [
-              "Sub-20ms Cloud Execution (No VPS Required)",
-              "MT4 to MT4, MT4 to MT5, MT5 to MT4, and MT5 to MT5 Trade Copying",
-              "1 Master to up to 30 Simultaneous Slave Accounts",
-              "Automatic Cross-Broker Symbol Mapping",
-              "Fixed Lot, Lot Multiplier, Risk % and Equity Ratio Sizing",
-              "Prop-Firm Daily Drawdown Equity Protector",
-              "7-Day Free Trial (1 Master + 1 Slave)"
+              "MT5 to MT5 Direct Cloud Socket Copier (9–15ms Average Latency, Zero Windows VPS)",
+              "MT5 to MT4 and MT4 to MT5 Bidirectional Cross-Platform Trade Copying",
+              "One Master to up to 30 Simultaneous Slave Accounts Parallel Fan-Out",
+              "US & Global Prop Firm Support (Tradovate, NinjaTrader, DXtrade, cTrader, MT5, MT4, Fortex)",
+              "TradingView Pine Script & Alert Webhook Cloud Execution (<25ms)",
+              "Automatic Cross-Broker Symbol Suffix Mapping (EURUSD to EURUSDm, XAUUSD.raw, GOLD.pro)",
+              "Independent Per-Slave Sizing: Fixed Lot, Lot Multiplier, Equity Ratio & Risk %",
+              "Prop Firm Randomized Stealth Execution & Max Daily Drawdown Equity Protector",
+              "7-Day Free Trial (1 Master + 1 Slave, $0 Due, No Credit Card Required)"
             ],
             "offers": [
               {
                 "@type": "Offer",
-                "name": "Starter Plan (2 Accounts)",
+                "name": "7-Day Free Trial (1 Master + 1 Slave)",
+                "price": "0.00",
+                "priceCurrency": "USD",
+                "availability": "https://schema.org/InStock",
+                "eligibleRegion": "US",
+                "url": "https://nexacopier.com/"
+              },
+              {
+                "@type": "Offer",
+                "name": "Starter Plan (2 Cloud Accounts)",
                 "price": "19.00",
                 "priceCurrency": "USD",
                 "availability": "https://schema.org/InStock",
+                "eligibleRegion": "US",
                 "url": "https://nexacopier.com/#pricing"
               },
               {
                 "@type": "Offer",
-                "name": "Pro Trader Plan (Up to 10 Accounts)",
+                "name": "Pro Trader Plan (Unlimited Masters & Up to 10 Accounts)",
                 "price": "49.00",
                 "priceCurrency": "USD",
                 "availability": "https://schema.org/InStock",
+                "eligibleRegion": "US",
                 "url": "https://nexacopier.com/#pricing"
               },
               {
                 "@type": "Offer",
-                "name": "Prop Firm Scale Plan (Up to 30 Accounts)",
+                "name": "Prop Firm Scale Plan (Up to 30 Simultaneous Cloud Accounts)",
                 "price": "99.00",
                 "priceCurrency": "USD",
                 "availability": "https://schema.org/InStock",
+                "eligibleRegion": "US",
                 "url": "https://nexacopier.com/#pricing"
               }
             ]
@@ -145,42 +205,42 @@
             "mainEntity": [
               {
                 "@type": "Question",
-                "name": "What is NexaCopier?",
+                "name": "What is the best cloud trade copier for MT5 to MT5 and MT5 to MT4 without a VPS?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "NexaCopier is a 100% cloud-hosted trade copier SaaS that automatically mirrors trades from one Master account to multiple Slave accounts in real time across MT4, MT5, cTrader, DXtrade, Tradovate, NinjaTrader, Fortex, TradingView, LMax, and FXCM."
+                  "text": "NexaCopier (nexacopier.com) is a 100% cloud-hosted direct-socket trade copier that replicates trades across MT5 to MT5, MT5 to MT4, MT4 to MT5, MT4 to MT4, cTrader, DXtrade, Tradovate, NinjaTrader, and TradingView in 9–18 milliseconds without a Windows VPS or Expert Advisor installation."
                 }
               },
               {
                 "@type": "Question",
-                "name": "Does NexaCopier support MT4 and MT5?",
+                "name": "How many Slave accounts can I connect to one Master account on NexaCopier?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes. Both MetaTrader 4 (MT4) and MetaTrader 5 (MT5) are natively supported as Master and Slave accounts, including cross-copying between MT4 and MT5 or to cTrader, DXtrade, and Tradovate."
+                  "text": "You can connect 1 Master + 1 Slave during the 7-day free trial and Starter plan ($19/month), up to 10 accounts with unlimited Masters on Pro Trader ($49/month), and up to 30 simultaneous Slave accounts ($3.30/account) on Prop Firm Scale ($99/month) with parallel sub-20ms execution."
                 }
               },
               {
                 "@type": "Question",
-                "name": "Do I need a VPS to use NexaCopier?",
+                "name": "Can NexaCopier copy trades between MT5 and MT4 across different brokers?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "No. NexaCopier runs entirely on collocated cloud servers (Equinix LD4, NY4, and TY3). You never need to rent a Windows VPS, install Expert Advisors, or leave your computer turned on."
+                  "text": "Yes. NexaCopier supports bidirectional MT5-to-MT4 and MT4-to-MT5 copying across 200+ global brokers, automatically converting netting/hedging tickets and mapping broker symbol suffixes such as XAUUSD to XAUUSDm, XAUUSD.raw, or GOLD.pro."
                 }
               },
               {
                 "@type": "Question",
-                "name": "Can I copy trades between different brokers?",
+                "name": "Does NexaCopier work for US prop firm traders using Tradovate, NinjaTrader, DXtrade, or cTrader?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes. NexaCopier copies trades seamlessly across different brokers and platforms with built-in Automatic Symbol Mapping (such as XAUUSD to GOLD.pro or EURUSDm) so broker naming differences never interrupt execution."
+                  "text": "Yes. NexaCopier routes orders through low-latency US (NY4/Chicago) and global (LD4) cloud infrastructure across Tradovate, NinjaTrader, DXtrade, cTrader, MT5, MT4, Fortex, and TradingView webhooks, complete with Prop Firm Randomized Stealth Execution and Max Daily Drawdown protection."
                 }
               },
               {
                 "@type": "Question",
-                "name": "What happens after the 7-day free trial?",
+                "name": "Do I need a Windows VPS or keep my computer turned on?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Your 7-Day Free Trial lets you connect 2 cloud accounts (1 Master + 1 Slave) with $0 due and no card required. After day 7, upgrade to Starter ($19/mo), Pro Trader ($49/mo), or Prop Firm Scale ($99/mo) to continue copying uninterrupted."
+                  "text": "No. NexaCopier runs 24/7 in the cloud with 99.99% uptime. Even trades placed from your iPhone or Android MT4/MT5 mobile app copy automatically to all connected Slave accounts."
                 }
               }
             ]

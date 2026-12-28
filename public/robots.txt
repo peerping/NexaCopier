@@ -1,23 +1,41 @@
-# NexaCopier.com robots.txt
+# NexaCopier.com robots.txt — Search Engines & AI Answer Engines Welcome
+# Structured LLM documentation:
+#   Summary: https://nexacopier.com/llms.txt
+#   Full Reference: https://nexacopier.com/llms-full.txt
+
 User-agent: *
 Allow: /
 Disallow: /admin
 Disallow: /cockpit
 Disallow: /api/
 
-# Explicitly allow major search and AI answer engines
+# Google Search & Google AI Overviews / Gemini
 User-agent: Googlebot
 Allow: /
 Disallow: /admin
 Disallow: /cockpit
 Disallow: /api/
 
+User-agent: Google-Extended
+Allow: /
+Disallow: /admin
+Disallow: /cockpit
+Disallow: /api/
+
+User-agent: GoogleOther
+Allow: /
+Disallow: /admin
+Disallow: /cockpit
+Disallow: /api/
+
+# Bing Search, Microsoft Copilot & ChatGPT Search Index
 User-agent: Bingbot
 Allow: /
 Disallow: /admin
 Disallow: /cockpit
 Disallow: /api/
 
+# OpenAI / ChatGPT Web Search
 User-agent: OAI-SearchBot
 Allow: /
 Disallow: /admin
@@ -30,19 +48,65 @@ Disallow: /admin
 Disallow: /cockpit
 Disallow: /api/
 
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /admin
+Disallow: /cockpit
+Disallow: /api/
+
+# Anthropic / Claude Search
 User-agent: ClaudeBot
 Allow: /
 Disallow: /admin
 Disallow: /cockpit
 Disallow: /api/
 
+User-agent: Claude-Web
+Allow: /
+Disallow: /admin
+Disallow: /cockpit
+Disallow: /api/
+
+User-agent: anthropic-ai
+Allow: /
+Disallow: /admin
+Disallow: /cockpit
+Disallow: /api/
+
+# Perplexity AI
 User-agent: PerplexityBot
 Allow: /
 Disallow: /admin
 Disallow: /cockpit
 Disallow: /api/
 
-User-agent: Google-Extended
+User-agent: Perplexity-User
+Allow: /
+Disallow: /admin
+Disallow: /cockpit
+Disallow: /api/
+
+# Apple Intelligence / Siri / Spotlight (US iOS & macOS)
+User-agent: Applebot
+Allow: /
+Disallow: /admin
+Disallow: /cockpit
+Disallow: /api/
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /admin
+Disallow: /cockpit
+Disallow: /api/
+
+# Meta AI & DuckDuckGo AI Assist
+User-agent: Meta-ExternalAgent
+Allow: /
+Disallow: /admin
+Disallow: /cockpit
+Disallow: /api/
+
+User-agent: DuckAssistBot
 Allow: /
 Disallow: /admin
 Disallow: /cockpit

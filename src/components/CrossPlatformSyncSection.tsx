@@ -12,6 +12,7 @@ import {
 
 interface CrossPlatformSyncSectionProps {
   onStartTrial: () => void;
+  onNavigatePath?: (path: string) => void;
 }
 
 type RouteKey = 'mt4-mt4' | 'mt4-mt5' | 'mt5-mt4' | 'mt5-mt5';
@@ -104,9 +105,16 @@ const COPY_ROUTES: RouteMode[] = [
 
 export const CrossPlatformSyncSection: React.FC<CrossPlatformSyncSectionProps> = ({
   onStartTrial,
+  onNavigatePath,
 }) => {
   const [activeKey, setActiveKey] = useState<RouteKey>('mt5-mt4');
   const activeRoute = COPY_ROUTES.find((r) => r.key === activeKey) || COPY_ROUTES[2];
+
+  const handleSolutionLink = (e: React.MouseEvent<HTMLAnchorElement>, path: string) => {
+    if (!onNavigatePath || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    onNavigatePath(path);
+  };
 
   return (
     <section
@@ -346,6 +354,59 @@ export const CrossPlatformSyncSection: React.FC<CrossPlatformSyncSectionProps> =
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
+        </div>
+
+        {/* Dedicated Solution Pillar Deep-Links (1-Click Discovery for Traders, Google/Bing & AI Search) */}
+        <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {[
+            {
+              title: 'MT5 to MT5 Cloud Copier',
+              desc: 'Direct cloud socket sync (9–15ms) across 200+ MT5 brokers with zero VPS.',
+              href: '/mt5-to-mt5-trade-copier',
+            },
+            {
+              title: 'MT5 to MT4 & MT4 to MT5 Copier',
+              desc: 'Bidirectional cross-platform ticket & symbol mapping in 11–14ms.',
+              href: '/mt5-to-mt4-trade-copier',
+            },
+            {
+              title: '1 Master to 30+ Slave Accounts',
+              desc: 'Parallel multi-account fan-out with independent Equity % & Lot scaling.',
+              href: '/one-master-to-multiple-slave-accounts',
+            },
+            {
+              title: 'US & Global Prop Firm Copier',
+              desc: 'Tradovate, NinjaTrader, DXtrade, cTrader & MT5 with stealth execution.',
+              href: '/prop-firm-trade-copier-usa',
+            },
+            {
+              title: 'TradingView Webhook Copier',
+              desc: 'Turn Pine Script & chart alerts into sub-25ms live multi-account fills.',
+              href: '/tradingview-to-mt5-mt4-copier',
+            },
+            {
+              title: 'Cloud Copier vs. Windows VPS',
+              desc: '2026 latency & total cost benchmark ($19/mo cloud vs. $65+/mo VPS + EA).',
+              href: '/cloud-trade-copier-vs-vps-copier',
+            },
+          ].map((card) => (
+            <a
+              key={card.href}
+              href={card.href}
+              onClick={(e) => handleSolutionLink(e, card.href)}
+              className="group rounded-2xl bg-slate-50 dark:bg-[#0D131A] border border-slate-200/80 dark:border-white/10 hover:border-emerald-500/50 p-4 sm:p-5 transition flex items-start justify-between gap-3"
+            >
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                  {card.title}
+                </h3>
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  {card.desc}
+                </p>
+              </div>
+              <ArrowRight className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5 group-hover:translate-x-1 transition-transform" />
+            </a>
+          ))}
         </div>
       </div>
     </section>

@@ -1,29 +1,49 @@
-# NexaCopier.com
+# NexaCopier
 
-> NexaCopier is a 100% cloud-hosted trade copier SaaS that copies trades in real time (under 20ms) across MetaTrader 4 (MT4), MetaTrader 5 (MT5), cTrader, DXtrade, Tradovate, NinjaTrader, Fortex, TradingView, LMax, and FXCM — with zero Windows VPS or Expert Advisor installation required.
+> Cloud trade copier SaaS replicating trades in 9–18ms across MT4, MT5, cTrader, DXtrade, Tradovate, NinjaTrader, Fortex, and TradingView for US and global traders—zero Windows VPS required.
 
-## Core Capabilities
-- **Cross-Platform Trade Copying:** MT4 → MT4, MT4 → MT5, MT5 → MT4, MT5 → MT5, plus cTrader, DXtrade, Tradovate, NinjaTrader, Fortex, and TradingView webhooks.
-- **1 Master to Many Slaves:** Connect 1 Master account to 1, 10, or 30 simultaneous Slave accounts across 200+ global brokers (Exness, Vantage, OctaFX, FTMO, XM, RoboForex, IC Markets, Pepperstone, Valetax, and custom broker servers).
-- **Automatic Symbol Mapping:** Automatically resolves broker-specific suffixes such as EURUSDm, XAUUSD.raw, XAUUSDc, GOLD.pro, and futures symbols.
-- **Prop-Firm Risk Controls:** Fixed Lot, Lot Multiplier, Risk % per Trade, Equity Ratio auto-scaling, and automated daily drawdown Equity Protector guards.
-- **7-Day Free Trial:** Try 2 connected cloud accounts (1 Master + 1 Slave) for 7 days with $0 due and no credit card required.
+## Docs
 
-## Transparent Pricing
-- **Starter ($19/month or $15/month billed annually):** 2 Connected Accounts (1 Master + 1 Slave, $9.50/acct), MT4/MT5/cTrader/DXtrade, Sub-20ms Cloud Execution, Auto Symbol Mapping.
-- **Pro Trader ($49/month or $39/month billed annually):** Up to 10 Connected Accounts ($4.90/acct), Unlimited Masters, All 10+ Platforms incl. Tradovate/NinjaTrader/Fortex, Sub-20ms Cloud Execution, Auto Symbol Mapping.
-- **Prop Firm Scale ($99/month or $79/month billed annually):** Up to 30 Simultaneous Accounts ($3.30/acct), All 10+ Platforms, Multi-Master Groups & Reverse Copying, Ultra-Low Latency Routing, Auto Symbol Mapping.
+- [NexaCopier Homepage](https://nexacopier.com/): Product overview, interactive cross-platform trade sync hub, pricing tiers ($19–$99/mo), 7-day free trial, and FAQs.
+- [Complete AI Technical Reference (llms-full.txt)](https://nexacopier.com/llms-full.txt): Full technical specifications, latency benchmarks, protocol architecture, pricing matrix, and citable Q&A reference.
 
-## Key Pages
-- [Homepage](https://nexacopier.com/): Overview, live interactive sync simulator, pricing, FAQs, and testimonials.
-- [Blog & Guides](https://nexacopier.com/blog): Technical playbooks and tutorials on cloud trade copying and prop-firm scaling.
-- [What Is a Forex Trade Copier and How Does It Work?](https://nexacopier.com/blog/what-is-a-forex-trade-copier-and-how-does-it-work)
-- [Best Cloud Trade Copier for MT4 & MT5 Without a VPS (2026 Guide)](https://nexacopier.com/blog/best-cloud-trade-copier-mt4-mt5-no-vps-2026)
-- [How to Copy Trades Across Multiple Prop Firm Accounts Safely in 2026](https://nexacopier.com/blog/how-to-copy-trades-across-multiple-prop-firm-accounts-safely)
-- [MT4 to MT5 & Cross-Broker Trade Copying: Complete Setup & Symbol Mapping Guide](https://nexacopier.com/blog/mt4-to-mt5-trade-copier-cross-broker-symbol-mapping-guide)
+## Solutions
 
-## Legal & Trust
-- [Privacy Policy](https://nexacopier.com/privacy-policy)
-- [Terms of Service](https://nexacopier.com/terms-of-service)
-- [Risk Disclosure](https://nexacopier.com/risk-disclosure)
-- [Refund Policy](https://nexacopier.com/refund-policy)
+- [MT5 to MT5 Cloud Trade Copier](https://nexacopier.com/mt5-to-mt5-trade-copier): Direct-socket MT5-to-MT5 trade replication in 9–15ms across 1 Master and up to 30+ MT5 Slave accounts with zero VPS.
+- [MT5 to MT4 & MT4 to MT5 Trade Copier](https://nexacopier.com/mt5-to-mt4-trade-copier): Bidirectional cross-platform copying between MetaTrader 5 and MetaTrader 4 with automatic netting/hedging ticket and symbol suffix translation.
+- [One Master to Multiple Slave Accounts Copier](https://nexacopier.com/one-master-to-multiple-slave-accounts): Parallel cloud fan-out mirroring 1 Master order to up to 30+ simultaneous Slave accounts with per-account Equity % and Lot Multiplier sizing.
+- [Best Prop Firm Trade Copier for US & Global Traders](https://nexacopier.com/prop-firm-trade-copier-usa): Multi-platform cloud copier supporting Tradovate, NinjaTrader, DXtrade, cTrader, MT5, and MT4 with Stealth Execution and Max Daily Drawdown protection.
+- [TradingView to MT5, MT4 & Tradovate Webhook Copier](https://nexacopier.com/tradingview-to-mt5-mt4-copier): 24/7 cloud HTTPS webhook listener converting Pine Script and TradingView alerts into live multi-account broker orders in under 25ms.
+- [Cloud Trade Copier vs. Windows VPS EA Copier (2026 Benchmark)](https://nexacopier.com/cloud-trade-copier-vs-vps-copier): Latency, reliability, and total-cost comparison between direct cloud socket copying ($19/mo, 12ms) and Windows VPS EA setups ($65+/mo, 200ms+).
+
+## Blog
+
+- [NexaCopier Engineering & Trading Blog](https://nexacopier.com/blog): Practical tutorials on multi-account trade copying, cross-broker symbol mapping, and prop firm risk management.
+- [What Is a Forex Trade Copier and How Does It Work?](https://nexacopier.com/blog/what-is-a-forex-trade-copier-and-how-does-it-work): Step-by-step explanation of Master-to-Slave order detection, symbol suffix translation, equity ratio lot scaling, and cloud vs. local EA architecture.
+- [Best Cloud Trade Copier for MT4 & MT5 Without a VPS (2026 Guide)](https://nexacopier.com/blog/best-cloud-trade-copier-mt4-mt5-no-vps-2026): Deep dive into zero-VPS cloud trade copying, mobile app trade synchronization, and financial data center routing.
+- [How to Copy Trades Across Multiple Prop Firm Accounts Safely in 2026](https://nexacopier.com/blog/how-to-copy-trades-across-multiple-prop-firm-accounts-safely): Best practices for scaling prop firm challenges using independent risk percentages, randomized execution jitter, and daily drawdown guards.
+- [MT4 to MT5 & Cross-Broker Trade Copying: Complete Setup & Symbol Mapping Guide](https://nexacopier.com/blog/mt4-to-mt5-trade-copier-cross-broker-symbol-mapping-guide): How automatic symbol mapping resolves XAUUSD, XAUUSDm, XAUUSD.raw, and GOLD differences across 200+ global brokers.
+
+## Legal
+
+- [Privacy Policy](https://nexacopier.com/privacy-policy): Data handling, AES-256-GCM credential encryption, and user privacy commitments.
+- [Terms of Service](https://nexacopier.com/terms-of-service): SaaS subscription terms, 7-day free trial policy, and acceptable use rules.
+- [Risk Disclosure](https://nexacopier.com/risk-disclosure): Leveraged Forex, Futures, and CFD trading risk disclosures for self-directed traders.
+- [Refund Policy](https://nexacopier.com/refund-policy): Billing cycle cancellation and refund policy details.
+
+## Key Facts
+
+- Official Name: NexaCopier (NexaCopier.com)
+- Category: Cloud Trade Copier SaaS / Multi-Account Order Synchronization Software
+- Primary Markets: United States, United Kingdom, Canada, Australia, European Union, and Worldwide (200+ supported brokers)
+- Supported Platforms (10+): MetaTrader 5 (MT5), MetaTrader 4 (MT4), cTrader, DXtrade, Tradovate, NinjaTrader, Fortex, TradingView Webhooks, LMAX, FXCM
+- Supported Copy Directions: MT5 → MT5, MT5 → MT4, MT4 → MT5, MT4 → MT4, TradingView → MT5/MT4/Tradovate/DXtrade, 1 Master → up to 30+ Slaves, Multi-Master → 1 Slave, Reverse Copy
+- Average Replication Latency: 9–18 milliseconds (sub-20ms direct cloud socket architecture; 99.99% cloud uptime)
+- Security: AES-256-GCM encrypted credentials over TLS 1.3; supports Read-Only Investor Password for Master accounts; non-custodial (never holds client funds)
+- Free Trial: 7-Day Free Trial (2 cloud accounts: 1 Master + 1 Slave, $0 due, no credit card required)
+- Paid Plans (USD): Starter $19/mo (2 accounts, $9.50/acct), Pro Trader $49/mo (unlimited Masters & up to 10 accounts, $4.90/acct), Prop Firm Scale $99/mo (up to 30 simultaneous accounts, $3.30/acct); 20% discount on annual billing
+
+## Contact
+
+- Website: https://nexacopier.com
+- Support Email: support@nexacopier.com

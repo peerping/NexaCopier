@@ -125,24 +125,25 @@ export const Footer: React.FC<FooterProps> = ({
                 </ul>
               </div>
 
-              {/* Column 2: Trade Copiers */}
+              {/* Column 2: Trade Copiers (Dedicated USA SEO & AI-Citable Solution Pages) */}
               <div>
                 <h4 className="text-sm font-bold text-white tracking-tight mb-4">Trade Copiers</h4>
                 <ul className="space-y-2.5 text-sm text-slate-400">
                   {[
-                    'MT4 & MT5 Copier',
-                    'cTrader Trade Copier',
-                    'DXtrade Trade Copier',
-                    'Tradovate & NinjaTrader',
-                    'TradingView Webhooks',
-                  ].map((label) => (
-                    <li key={label}>
+                    { label: 'MT5 to MT5 Copier', path: '/mt5-to-mt5-trade-copier' },
+                    { label: 'MT5 to MT4 Copier', path: '/mt5-to-mt4-trade-copier' },
+                    { label: '1 Master to Many Slaves', path: '/one-master-to-multiple-slave-accounts' },
+                    { label: 'USA Prop Firm Copier', path: '/prop-firm-trade-copier-usa' },
+                    { label: 'TradingView Webhook Copier', path: '/tradingview-to-mt5-mt4-copier' },
+                    { label: 'Cloud vs. VPS Copier', path: '/cloud-trade-copier-vs-vps-copier' },
+                  ].map((item) => (
+                    <li key={item.path}>
                       <a
-                        href="/#platforms"
-                        onClick={(e) => handleLink(e, '/#platforms')}
+                        href={item.path}
+                        onClick={(e) => handleLink(e, item.path)}
                         className="hover:text-white transition"
                       >
-                        {label}
+                        {item.label}
                       </a>
                     </li>
                   ))}
