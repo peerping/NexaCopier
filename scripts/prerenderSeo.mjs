@@ -36,73 +36,73 @@ function buildPageHtml(
   let html = baseTemplate;
 
   // Replace <title>
-  html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${esc(title)}</title>`);
+  html = html.replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${esc(title)}</title>`);
 
   // Replace meta description
   html = html.replace(
     /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
-    `<meta name="description" content="${esc(description)}" />`
+    () => `<meta name="description" content="${esc(description)}" />`
   );
 
   // Replace canonical & hreflang links
   html = html.replace(
     /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
-    `<link rel="canonical" href="${esc(canonical)}" />`
+    () => `<link rel="canonical" href="${esc(canonical)}" />`
   );
   html = html.replace(
     /<link\s+rel="alternate"\s+hreflang="en-us"\s+href="[^"]*"\s*\/?>/i,
-    `<link rel="alternate" hreflang="en-us" href="${esc(canonical)}" />`
+    () => `<link rel="alternate" hreflang="en-us" href="${esc(canonical)}" />`
   );
   html = html.replace(
     /<link\s+rel="alternate"\s+hreflang="en"\s+href="[^"]*"\s*\/?>/i,
-    `<link rel="alternate" hreflang="en" href="${esc(canonical)}" />`
+    () => `<link rel="alternate" hreflang="en" href="${esc(canonical)}" />`
   );
   html = html.replace(
     /<link\s+rel="alternate"\s+hreflang="x-default"\s+href="[^"]*"\s*\/?>/i,
-    `<link rel="alternate" hreflang="x-default" href="${esc(canonical)}" />`
+    () => `<link rel="alternate" hreflang="x-default" href="${esc(canonical)}" />`
   );
 
   // Replace Open Graph & Twitter tags
   html = html.replace(
     /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
-    `<meta property="og:url" content="${esc(canonical)}" />`
+    () => `<meta property="og:url" content="${esc(canonical)}" />`
   );
   html = html.replace(
     /<meta\s+property="og:title"\s+content="[\s\S]*?"\s*\/?>/i,
-    `<meta property="og:title" content="${esc(title)}" />`
+    () => `<meta property="og:title" content="${esc(title)}" />`
   );
   html = html.replace(
     /<meta\s+property="og:description"\s+content="[\s\S]*?"\s*\/?>/i,
-    `<meta property="og:description" content="${esc(description)}" />`
+    () => `<meta property="og:description" content="${esc(description)}" />`
   );
   html = html.replace(
     /<meta\s+name="twitter:title"\s+content="[\s\S]*?"\s*\/?>/i,
-    `<meta name="twitter:title" content="${esc(title)}" />`
+    () => `<meta name="twitter:title" content="${esc(title)}" />`
   );
   html = html.replace(
     /<meta\s+name="twitter:description"\s+content="[\s\S]*?"\s*\/?>/i,
-    `<meta name="twitter:description" content="${esc(description)}" />`
+    () => `<meta name="twitter:description" content="${esc(description)}" />`
   );
 
   if (ogImage) {
     html = html.replace(
       /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
-      `<meta property="og:image" content="${esc(ogImage)}" />`
+      () => `<meta property="og:image" content="${esc(ogImage)}" />`
     );
     html = html.replace(
       /<meta\s+property="og:image:secure_url"\s+content="[^"]*"\s*\/?>/i,
-      `<meta property="og:image:secure_url" content="${esc(ogImage)}" />`
+      () => `<meta property="og:image:secure_url" content="${esc(ogImage)}" />`
     );
     html = html.replace(
       /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i,
-      `<meta name="twitter:image" content="${esc(ogImage)}" />`
+      () => `<meta name="twitter:image" content="${esc(ogImage)}" />`
     );
   }
 
   // Inject page-specific server-rendered JSON-LD into <head>
   if (extraJsonLd) {
     const ldTag = `    <script type="application/ld+json">\n${JSON.stringify(extraJsonLd, null, 2)}\n    </script>\n  </head>`;
-    html = html.replace(/<\/head>/i, ldTag);
+    html = html.replace(/<\/head>/i, () => ldTag);
   }
 
   if (bodyHtml) {
@@ -110,14 +110,14 @@ function buildPageHtml(
       // Used ONLY in dist/_bot/ for non-JS AI crawlers (GPTBot, ClaudeBot, PerplexityBot, etc.)
       html = html.replace(
         /<div id="root"><\/div>/i,
-        `<div id="root">${bodyHtml}</div>`
+        () => `<div id="root">${bodyHtml}</div>`
       );
     } else {
-      // Standard browser HTML: keep <div id="root"></div> 100% empty (ZERO flash on page load!)
-      // and place semantic fallback inside <noscript> so JS-enabled browsers never paint unstyled text.
+      // Standard browser HTML: anchor strictly to <div id="root"></div> + its adjacent body <noscript>
+      // so the <head> Google Fonts <noscript> and Vite <script type="module"> stay 100% untouched!
       html = html.replace(
-        /<noscript>[\s\S]*?<\/noscript>(?=\s*<\/body>)/i,
-        `<noscript>${bodyHtml}</noscript>`
+        /<div id="root"><\/div>\s*<noscript>[\s\S]*?<\/noscript>/i,
+        () => `<div id="root"></div>\n    <noscript>${bodyHtml}</noscript>`
       );
     }
   }
