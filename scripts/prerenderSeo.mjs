@@ -116,7 +116,7 @@ function buildPageHtml(
       // Standard browser HTML: keep <div id="root"></div> 100% empty (ZERO flash on page load!)
       // and place semantic fallback inside <noscript> so JS-enabled browsers never paint unstyled text.
       html = html.replace(
-        /<noscript>[\s\S]*?<\/noscript>(?=\s*<script type="module")/i,
+        /<noscript>[\s\S]*?<\/noscript>(?=\s*<\/body>)/i,
         `<noscript>${bodyHtml}</noscript>`
       );
     }
