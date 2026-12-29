@@ -73,8 +73,39 @@ type ManagedSession struct {
 	subscribedMu sync.Mutex
 	subscribed   map[string]bool
 
+	ticketMu  sync.RWMutex
+	ticketMap map[string]int64 // masterTicket -> slaveOrderTicket
+
 	stateMu sync.RWMutex
 	state   AccountStateDTO
+}
+
+func (s *ManagedSession) bindTicket(masterTicket string, slaveTicket int64) {
+	if masterTicket == "" || slaveTicket == 0 {
+		return
+	}
+	s.ticketMu.Lock()
+	s.ticketMap[masterTicket] = slaveTicket
+	s.ticketMu.Unlock()
+}
+
+func (s *ManagedSession) lookupTicket(masterTicket string) (int64, bool) {
+	if masterTicket == "" {
+		return 0, false
+	}
+	s.ticketMu.RLock()
+	t, ok := s.ticketMap[masterTicket]
+	s.ticketMu.RUnlock()
+	return t, ok
+}
+
+func (s *ManagedSession) deleteTicket(masterTicket string) {
+	if masterTicket == "" {
+		return
+	}
+	s.ticketMu.Lock()
+	delete(s.ticketMap, masterTicket)
+	s.ticketMu.Unlock()
 }
 
 func (s *ManagedSession) triggerRefresh() {
@@ -245,17 +276,48 @@ func NewEngineServer() *EngineServer {
 
 func stripBrokerSuffix(sym string) string {
 	s := strings.TrimSpace(sym)
+	// Strip trailing non-alphanumeric markers like +, #
+	for len(s) > 3 {
+		last := s[len(s)-1]
+		if last == '+' || last == '#' || last == '_' || last == '-' {
+			s = s[:len(s)-1]
+		} else {
+			break
+		}
+	}
+	// Strip dot suffixes on 6+ char base symbols (e.g., GBPUSD.raw, GBPUSD.a, XAUUSD.pro)
+	if dot := strings.IndexByte(s, '.'); dot >= 6 {
+		return s[:dot]
+	}
 	lower := strings.ToLower(s)
-	for _, suf := range []string{".raw", ".pro", ".ecn", ".std", ".i", ".m", ".c", "+", "#"} {
+	for _, suf := range []string{".raw", ".pro", ".ecn", ".std", ".sml", ".i", ".m", ".c", ".a", ".r", ".s"} {
 		if strings.HasSuffix(lower, suf) && len(s) > len(suf)+2 {
 			return s[:len(s)-len(suf)]
 		}
 	}
-	// Single-letter trailing suffix on standard 6-char FX/metal symbol (e.g., EURUSDm, XAUUSDc)
-	if len(s) == 7 && (s[6] == 'm' || s[6] == 'c' || s[6] == 'i' || s[6] == 'M' || s[6] == 'C') {
-		return s[:6]
+	// Single-letter trailing suffix on standard 6-char FX/metal symbol (e.g., EURUSDm, GBPUSDc, XAUUSDr)
+	if len(s) == 7 {
+		last := s[6]
+		if (last >= 'a' && last <= 'z') || last == 'M' || last == 'C' {
+			return s[:6]
+		}
 	}
 	return s
+}
+
+func symbolAliases(base string) []string {
+	switch strings.ToUpper(base) {
+	case "XAUUSD":
+		return []string{"XAUUSD", "GOLD"}
+	case "GOLD":
+		return []string{"GOLD", "XAUUSD"}
+	case "XAGUSD":
+		return []string{"XAGUSD", "SILVER"}
+	case "SILVER":
+		return []string{"SILVER", "XAGUSD"}
+	default:
+		return []string{base}
+	}
 }
 
 func resolveBrokerSymbol(ctx context.Context, c *mtapi.Client, requested string) string {
@@ -268,29 +330,42 @@ func resolveBrokerSymbol(ctx context.Context, c *mtapi.Client, requested string)
 	}
 
 	base := stripBrokerSuffix(req)
-	candidates := []string{
-		base,
-		base + "m",
-		base + "c",
-		base + ".raw",
-		base + ".pro",
-		base + "+",
-		base + "#",
-		base + ".i",
-		strings.ToUpper(base),
-	}
-	for _, cand := range candidates {
-		if _, ok := c.Symbol(cand); ok {
-			return cand
+	for _, alias := range symbolAliases(base) {
+		candidates := []string{
+			alias,
+			strings.ToUpper(alias),
+			alias + "m",
+			alias + "c",
+			alias + "i",
+			alias + "r",
+			alias + ".raw",
+			alias + ".pro",
+			alias + ".ecn",
+			alias + ".a",
+			alias + ".s",
+			alias + "+",
+			alias + "#",
+			alias + ".i",
+		}
+		for _, cand := range candidates {
+			if _, ok := c.Symbol(cand); ok {
+				return cand
+			}
 		}
 	}
 
 	// Case-insensitive scan across cached broker symbols
 	if syms, err := c.Symbols(ctx); err == nil {
-		baseUpper := strings.ToUpper(base)
+		aliases := symbolAliases(base)
 		for name := range syms {
-			if strings.EqualFold(name, req) || strings.EqualFold(stripBrokerSuffix(name), baseUpper) {
+			if strings.EqualFold(name, req) {
 				return name
+			}
+			stripped := stripBrokerSuffix(name)
+			for _, alias := range aliases {
+				if strings.EqualFold(stripped, alias) {
+					return name
+				}
 			}
 		}
 	}
@@ -489,6 +564,7 @@ func (e *EngineServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 		cancel:     sessCancel,
 		refreshCh:  make(chan struct{}, 1),
 		subscribed: make(map[string]bool),
+		ticketMap:  make(map[string]int64),
 	}
 
 	client.OnTrade(func(_ mtapi.TradeEvent) {
@@ -543,13 +619,156 @@ func (e *EngineServer) handleDisconnect(w http.ResponseWriter, r *http.Request) 
 }
 
 type TradeCommandRequest struct {
-	AccountID string  `json:"accountId"`
-	Type      string  `json:"type"` // "OPEN" or "CLOSE"
-	Symbol    string  `json:"symbol"`
-	Side      string  `json:"side"` // "BUY" or "SELL"
-	Lots      float64 `json:"lots"`
-	SL        float64 `json:"sl"`
-	TP        float64 `json:"tp"`
+	AccountID    string  `json:"accountId"`
+	Type         string  `json:"type"` // "OPEN" or "CLOSE"
+	Symbol       string  `json:"symbol"`
+	Side         string  `json:"side"` // "BUY" or "SELL"
+	Lots         float64 `json:"lots"`
+	SL           float64 `json:"sl"`
+	TP           float64 `json:"tp"`
+	MasterTicket string  `json:"masterTicket"`
+}
+
+func isTradeSuccess(retcode int) bool {
+	return retcode == mtapi.RetcodeDone || retcode == mtapi.RetcodeDonePartial || retcode == 10008
+}
+
+func describeRetcode(code int) string {
+	switch code {
+	case 10004:
+		return "Requote"
+	case 10006:
+		return "Request rejected"
+	case 10008:
+		return "Order placed"
+	case 10009:
+		return "Done"
+	case 10010:
+		return "Done partial"
+	case 10011:
+		return "Request processing error"
+	case 10012:
+		return "Request timed out"
+	case 10013:
+		return "Invalid trade request"
+	case 10014:
+		return "Invalid lot volume"
+	case 10015:
+		return "Invalid price"
+	case 10016:
+		return "Invalid SL/TP stops"
+	case 10017:
+		return "Trading disabled for symbol"
+	case 10018:
+		return "Market closed"
+	case 10019:
+		return "Insufficient free margin"
+	case 10020:
+		return "Prices changed"
+	case 10021:
+		return "No quotes available"
+	case 10026:
+		return "AutoTrading disabled by server"
+	case 10027:
+		return "AutoTrading disabled by client"
+	case 10030:
+		return "Unsupported filling mode"
+	case 10031:
+		return "No broker connection"
+	case 10033:
+		return "Max orders limit reached"
+	case 10044:
+		return "Close-only mode enabled"
+	default:
+		return fmt.Sprintf("Retcode %d", code)
+	}
+}
+
+func normalizeSymbolLots(c *mtapi.Client, symName string, requested float64) float64 {
+	const rawLotUnit = 100_000_000.0
+	minLots := 0.01
+	maxLots := 1000.0
+	stepLots := 0.01
+
+	if sym, ok := c.Symbol(symName); ok {
+		if sym.MinVolume > 0 {
+			if v := float64(sym.MinVolume) / rawLotUnit; v > 0 && v <= 100 {
+				minLots = v
+			}
+		}
+		if sym.MaxVolume > 0 {
+			if v := float64(sym.MaxVolume) / rawLotUnit; v >= minLots {
+				maxLots = v
+			}
+		}
+		if sym.VolumeStep > 0 {
+			if v := float64(sym.VolumeStep) / rawLotUnit; v > 0 && v <= 100 {
+				stepLots = v
+			}
+		}
+	}
+
+	lots := requested
+	if lots < minLots {
+		lots = minLots
+	}
+	if lots > maxLots {
+		lots = maxLots
+	}
+	if stepLots > 0 {
+		steps := math.Round(lots / stepLots)
+		lots = steps * stepLots
+		if lots < minLots {
+			lots = minLots
+		}
+	}
+	return math.Round(lots*1000) / 1000
+}
+
+func ensureLiveQuoteForSide(ctx context.Context, sess *ManagedSession, sym string, wantSell bool) {
+	sess.ensureSubscribed(ctx, sym)
+	hasDesiredSide := func() bool {
+		q, ok := sess.client.Quote(sym)
+		if !ok {
+			return false
+		}
+		if wantSell {
+			return q.Bid > 0
+		}
+		return q.Ask > 0
+	}
+	if hasDesiredSide() {
+		return
+	}
+
+	_ = sess.client.Subscribe(ctx, sym)
+	waitDeadline := time.Now().Add(1800 * time.Millisecond)
+	ticker := time.NewTicker(40 * time.Millisecond)
+	defer ticker.Stop()
+
+	for time.Now().Before(waitDeadline) {
+		if hasDesiredSide() {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+
+	// Quiet market fallback: if neither side arrived within 1.8s, seed from latest M1 candle close
+	if q, ok := sess.client.Quote(sym); !ok || (q.Bid <= 0 && q.Ask <= 0) {
+		cctx, ccancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+		candles, err := sess.client.Candles(cctx, sym, mtapi.TFM1, 3)
+		ccancel()
+		if err == nil && len(candles) > 0 {
+			lastClose := candles[len(candles)-1].Close
+			if lastClose > 0 {
+				sess.client.SeedQuote(sym, lastClose, lastClose)
+			}
+		}
+	}
 }
 
 func (e *EngineServer) handleTrade(w http.ResponseWriter, r *http.Request) {
@@ -572,51 +791,108 @@ func (e *EngineServer) handleTrade(w http.ResponseWriter, r *http.Request) {
 	}
 
 	start := time.Now()
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 	defer cancel()
 
 	resolvedSym := resolveBrokerSymbol(ctx, sess.client, req.Symbol)
 	cmdType := strings.ToUpper(strings.TrimSpace(req.Type))
+	masterTicket := strings.TrimSpace(req.MasterTicket)
 
 	if cmdType == "OPEN" {
-		lots := math.Max(0.01, math.Round(req.Lots*100)/100)
-		// Ensure symbol has a live quote before placing market/instant order
-		if _, hasQ := sess.client.Quote(resolvedSym); !hasQ {
-			_, _ = sess.client.SubscribeQuote(ctx, resolvedSym)
+		isSell := strings.EqualFold(strings.TrimSpace(req.Side), "SELL")
+		lots := normalizeSymbolLots(sess.client, resolvedSym, req.Lots)
+		ensureLiveQuoteForSide(ctx, sess, resolvedSym, isSell)
+
+		comment := "NexaCopier"
+		if masterTicket != "" {
+			comment = "Nexa#" + masterTicket
+			if len(comment) > 31 {
+				comment = comment[:31]
+			}
 		}
-		sess.subscribedMu.Lock()
-		sess.subscribed[resolvedSym] = true
-		sess.subscribedMu.Unlock()
 
 		opts := mtapi.TradeOptions{
 			SL:        req.SL,
 			TP:        req.TP,
-			Comment:   "NexaCopier",
-			Deviation: 30,
+			Comment:   comment,
+			Deviation: 50,
 		}
 
-		var res mtapi.TradeResult
-		var err error
-		if strings.ToUpper(req.Side) == "SELL" {
-			res, err = sess.client.Sell(ctx, resolvedSym, lots, opts)
-		} else {
-			res, err = sess.client.Buy(ctx, resolvedSym, lots, opts)
+		execOpen := func(o mtapi.TradeOptions) (mtapi.TradeResult, error) {
+			if isSell {
+				return sess.client.Sell(ctx, resolvedSym, lots, o)
+			}
+			return sess.client.Buy(ctx, resolvedSym, lots, o)
 		}
+
+		res, err := execOpen(opts)
+
+		// Auto-recover 10016 (Invalid stops due to Slave broker freeze/stop-level distance):
+		// open immediately without SL/TP so the Slave never misses the entry, then apply SL/TP post-fill.
+		if err == nil && res.Retcode == 10016 && (opts.SL > 0 || opts.TP > 0) {
+			log.Printf("[NexaDirect-Go] Retcode 10016 (Invalid stops) on %s %s; retrying market entry without initial SL/TP\n", sess.accountID, resolvedSym)
+			noStopOpts := opts
+			noStopOpts.SL = 0
+			noStopOpts.TP = 0
+			res, err = execOpen(noStopOpts)
+			if err == nil && isTradeSuccess(res.Retcode) && res.Order != 0 {
+				var slPtr, tpPtr *float64
+				if req.SL > 0 {
+					slVal := req.SL
+					slPtr = &slVal
+				}
+				if req.TP > 0 {
+					tpVal := req.TP
+					tpPtr = &tpVal
+				}
+				posType := mtapi.TypeBuy
+				if isSell {
+					posType = mtapi.TypeSell
+				}
+				_, _ = sess.client.ModifyPosition(ctx, res.Order, slPtr, tpPtr, &mtapi.PositionRef{
+					Symbol: resolvedSym,
+					Type:   posType,
+					Volume: lots,
+				})
+			}
+		}
+
 		sess.triggerRefresh()
-		if err != nil {
+
+		if err != nil || !isTradeSuccess(res.Retcode) {
+			errMsg := ""
+			if err != nil {
+				errMsg = err.Error()
+			} else {
+				errMsg = fmt.Sprintf("Broker rejected order: %s (MT5 retcode %d)", describeRetcode(res.Retcode), res.Retcode)
+			}
+			log.Printf("[NexaDirect-Go] OPEN FAILED account=%s login=%s server=%s sym=%s side=%s lots=%.2f retcode=%d err=%s\n",
+				sess.accountID, sess.loginID, sess.serverName, resolvedSym, req.Side, lots, res.Retcode, errMsg)
 			writeJSON(w, http.StatusBadGateway, map[string]any{
-				"ok":    false,
-				"error": err.Error(),
+				"ok":      false,
+				"symbol":  resolvedSym,
+				"retcode": res.Retcode,
+				"error":   errMsg,
 			})
 			return
 		}
+
+		if masterTicket != "" && res.Order != 0 {
+			sess.bindTicket(masterTicket, res.Order)
+		}
+
+		latency := time.Since(start).Milliseconds()
+		log.Printf("[NexaDirect-Go] OPEN FILLED account=%s login=%s server=%s sym=%s side=%s lots=%.2f order=%d deal=%d price=%.5f (%dms)\n",
+			sess.accountID, sess.loginID, sess.serverName, resolvedSym, req.Side, lots, res.Order, res.Deal, res.Price, latency)
+
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok":        true,
 			"symbol":    resolvedSym,
 			"order":     res.Order,
 			"deal":      res.Deal,
 			"price":     res.Price,
-			"latencyMs": time.Since(start).Milliseconds(),
+			"retcode":   res.Retcode,
+			"latencyMs": latency,
 		})
 		return
 	}
@@ -627,33 +903,119 @@ func (e *EngineServer) handleTrade(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadGateway, map[string]any{"ok": false, "error": err.Error()})
 			return
 		}
-		closed := 0
+
 		baseTarget := strings.ToUpper(stripBrokerSuffix(resolvedSym))
-		for _, p := range positions {
-			if p.Type != mtapi.TypeBuy && p.Type != mtapi.TypeSell {
-				continue
+		reqSide := strings.ToUpper(strings.TrimSpace(req.Side))
+		targets := make([]mtapi.Position, 0, len(positions))
+
+		if masterTicket != "" {
+			mappedTicket, hasMapped := sess.lookupTicket(masterTicket)
+			commentTag := "#" + masterTicket
+			for _, p := range positions {
+				if p.Type != mtapi.TypeBuy && p.Type != mtapi.TypeSell {
+					continue
+				}
+				if (hasMapped && p.Ticket == mappedTicket) || strings.Contains(p.Comment, commentTag) {
+					targets = append(targets, p)
+					break
+				}
 			}
-			if !strings.EqualFold(p.Symbol, resolvedSym) &&
-				!strings.EqualFold(stripBrokerSuffix(p.Symbol), baseTarget) {
-				continue
+
+			// Fallback when broker stripped comment or engine restarted: match 1 position by symbol (+ side/volume)
+			if len(targets) == 0 {
+				var best *mtapi.Position
+				bestVolDiff := math.MaxFloat64
+				for i := range positions {
+					p := &positions[i]
+					if p.Type != mtapi.TypeBuy && p.Type != mtapi.TypeSell {
+						continue
+					}
+					if !strings.EqualFold(p.Symbol, resolvedSym) &&
+						!strings.EqualFold(stripBrokerSuffix(p.Symbol), baseTarget) {
+						continue
+					}
+					if reqSide == "SELL" && p.Type != mtapi.TypeSell {
+						continue
+					}
+					if reqSide == "BUY" && p.Type != mtapi.TypeBuy {
+						continue
+					}
+					volDiff := 0.0
+					if req.Lots > 0 {
+						volDiff = math.Abs(p.Volume - req.Lots)
+					}
+					if best == nil || volDiff < bestVolDiff {
+						best = p
+						bestVolDiff = volDiff
+					}
+				}
+				if best != nil {
+					targets = append(targets, *best)
+				}
 			}
-			if _, hasQ := sess.client.Quote(p.Symbol); !hasQ {
-				_, _ = sess.client.SubscribeQuote(ctx, p.Symbol)
+		} else {
+			for _, p := range positions {
+				if p.Type != mtapi.TypeBuy && p.Type != mtapi.TypeSell {
+					continue
+				}
+				if !strings.EqualFold(p.Symbol, resolvedSym) &&
+					!strings.EqualFold(stripBrokerSuffix(p.Symbol), baseTarget) {
+					continue
+				}
+				if reqSide == "SELL" && p.Type != mtapi.TypeSell {
+					continue
+				}
+				if reqSide == "BUY" && p.Type != mtapi.TypeBuy {
+					continue
+				}
+				targets = append(targets, p)
 			}
+		}
+
+		closed := 0
+		lastCloseErr := ""
+		for _, p := range targets {
+			// Closing a BUY sells at Bid (wantSell=true); closing a SELL buys at Ask (wantSell=false)
+			ensureLiveQuoteForSide(ctx, sess, p.Symbol, p.Type == mtapi.TypeBuy)
 			ref := &mtapi.PositionRef{
 				Symbol: p.Symbol,
 				Type:   p.Type,
 				Volume: p.Volume,
 			}
-			if _, closeErr := sess.client.ClosePosition(ctx, p.Ticket, ref, mtapi.TradeOptions{Deviation: 30}); closeErr == nil {
+			closeRes, closeErr := sess.client.ClosePosition(ctx, p.Ticket, ref, mtapi.TradeOptions{Deviation: 50})
+			if closeErr == nil && isTradeSuccess(closeRes.Retcode) {
 				closed++
+				log.Printf("[NexaDirect-Go] CLOSE FILLED account=%s login=%s sym=%s ticket=%d price=%.5f\n",
+					sess.accountID, sess.loginID, p.Symbol, p.Ticket, closeRes.Price)
+			} else {
+				if closeErr != nil {
+					lastCloseErr = closeErr.Error()
+				} else {
+					lastCloseErr = fmt.Sprintf("Close rejected: %s (MT5 retcode %d)", describeRetcode(closeRes.Retcode), closeRes.Retcode)
+				}
+				log.Printf("[NexaDirect-Go] CLOSE FAILED account=%s login=%s sym=%s ticket=%d err=%s\n",
+					sess.accountID, sess.loginID, p.Symbol, p.Ticket, lastCloseErr)
 			}
 		}
+
+		if masterTicket != "" && closed > 0 {
+			sess.deleteTicket(masterTicket)
+		}
 		sess.triggerRefresh()
+
+		if len(targets) > 0 && closed == 0 {
+			writeJSON(w, http.StatusBadGateway, map[string]any{
+				"ok":    false,
+				"error": lastCloseErr,
+			})
+			return
+		}
+
 		writeJSON(w, http.StatusOK, map[string]any{
-			"ok":          true,
-			"closedCount": closed,
-			"latencyMs":   time.Since(start).Milliseconds(),
+			"ok":           true,
+			"closedCount":  closed,
+			"matchedCount": len(targets),
+			"latencyMs":    time.Since(start).Milliseconds(),
 		})
 		return
 	}

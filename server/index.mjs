@@ -282,7 +282,7 @@ function triggerGitHubDeploy() {
   };
 
   const cmd =
-    'git fetch origin main && git reset --hard origin/main && npm install --no-audit --no-fund && npm run build && (if command -v go >/dev/null 2>&1 && [ -f server/mt5-direct/main.go ] && { [ ! -f /usr/local/bin/nexa-mt5-direct ] || [ server/mt5-direct/main.go -nt /usr/local/bin/nexa-mt5-direct ]; }; then cd server/mt5-direct && HOME=/root GOPATH=/root/go GOCACHE=/root/.cache/go-build go mod tidy && HOME=/root GOPATH=/root/go GOCACHE=/root/.cache/go-build CGO_ENABLED=0 go build -ldflags="-s -w" -o /usr/local/bin/nexa-mt5-direct . && (systemctl restart nexacopier-mt5-direct || true); fi) && (systemctl restart nexacopier-api || true)';
+    'git fetch origin main && git reset --hard origin/main && npm install --no-audit --no-fund && npm run build && (if command -v go >/dev/null 2>&1 && [ -f server/mt5-direct/main.go ] && { [ ! -f /usr/local/bin/nexa-mt5-direct ] || [ -n "$(find server/mt5-direct -name "*.go" -newer /usr/local/bin/nexa-mt5-direct 2>/dev/null)" ]; }; then cd server/mt5-direct && HOME=/root GOPATH=/root/go GOCACHE=/root/.cache/go-build go mod tidy && HOME=/root GOPATH=/root/go GOCACHE=/root/.cache/go-build CGO_ENABLED=0 go build -ldflags="-s -w" -o /usr/local/bin/nexa-mt5-direct . && (systemctl restart nexacopier-mt5-direct || true); fi) && (systemctl restart nexacopier-api || true)';
 
   exec(cmd, { cwd: ROOT_DIR, maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
     deployInProgress = false;
@@ -453,16 +453,42 @@ const server = http.createServer(async (req, res) => {
                 slave.connectionMode === 'nexadirect-go' ||
                 slave.connectionMode === 'nexacloud-vps';
 
+              const ordId = `ord-s-${cmdId}`;
+              db.orders.unshift({
+                id: ordId,
+                commandId: cmdId,
+                ownerEmail: acc.ownerEmail,
+                dateTime: nowStr,
+                role: 'Slave',
+                accountName: slave.nickname,
+                masterAccount: acc.loginId,
+                action: slaveSide,
+                symbol: mappedSymbol,
+                amount: scaledLots,
+                notionalUsd: Math.round(scaledLots * 100000),
+                price: Number(pos.openPrice || 0),
+                sl: settings.copySlTp && pos.sl ? Number(pos.sl) : null,
+                tp: settings.copySlTp && pos.tp ? Number(pos.tp) : null,
+                pnlUsd: 0,
+                latencyMs: slave.connectionMode === 'nexadirect-go' ? 12 : 18,
+                status: 'Pending',
+              });
+
               if (isCloudSlave) {
-                dispatchSlaveTradeCommand(slave, {
-                  id: cmdId,
-                  type: 'OPEN',
-                  symbol: mappedSymbol,
-                  side: slaveSide,
-                  lots: scaledLots,
-                  sl: slVal,
-                  tp: tpVal,
-                });
+                dispatchSlaveTradeCommand(
+                  slave,
+                  {
+                    id: cmdId,
+                    type: 'OPEN',
+                    symbol: mappedSymbol,
+                    side: slaveSide,
+                    lots: scaledLots,
+                    sl: slVal,
+                    tp: tpVal,
+                    masterTicket: String(pos.ticket),
+                  },
+                  ordId
+                );
               } else {
                 db.eaCommands.push({
                   id: cmdId,
@@ -478,26 +504,6 @@ const server = http.createServer(async (req, res) => {
                   createdAt: new Date().toISOString(),
                 });
               }
-
-              db.orders.unshift({
-                id: `ord-s-${cmdId}`,
-                commandId: cmdId,
-                ownerEmail: acc.ownerEmail,
-                dateTime: nowStr,
-                role: 'Slave',
-                accountName: slave.nickname,
-                masterAccount: acc.loginId,
-                action: slaveSide,
-                symbol: mappedSymbol,
-                amount: scaledLots,
-                notionalUsd: Math.round(scaledLots * 100000),
-                price: Number(pos.openPrice || 0),
-                sl: settings.copySlTp && pos.sl ? Number(pos.sl) : null,
-                tp: settings.copySlTp && pos.tp ? Number(pos.tp) : null,
-                pnlUsd: 0,
-                latencyMs: slave.connectionMode === 'nexadirect-go' ? 9 : 12,
-                status: isCloudSlave ? 'Filled' : 'Pending',
-              });
             }
           }
         }
@@ -507,6 +513,18 @@ const server = http.createServer(async (req, res) => {
           if (!currTickets.has(String(oldPos.ticket))) {
             ordersMutated = true;
             for (const slave of activeSlaves) {
+              const mult = Number(slave.multiplier || settings.defaultMultiplier || 1.0);
+              const scaledCloseLots = Math.max(
+                0.01,
+                Number((Number(oldPos.lots || 0.01) * mult).toFixed(2))
+              );
+              const slavePosSide = settings.reverseCopy
+                ? oldPos.side === 'SELL'
+                  ? 'BUY'
+                  : 'SELL'
+                : oldPos.side === 'SELL'
+                ? 'SELL'
+                : 'BUY';
               const mappedSymbol = `${oldPos.symbol}${settings.symbolSuffix || ''}`;
               const closeId = `cmd-close-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
               const isCloudSlave =
@@ -517,10 +535,11 @@ const server = http.createServer(async (req, res) => {
                   id: closeId,
                   type: 'CLOSE',
                   symbol: mappedSymbol,
-                  side: oldPos.side === 'SELL' ? 'SELL' : 'BUY',
-                  lots: 0,
+                  side: slavePosSide,
+                  lots: scaledCloseLots,
                   sl: 0,
                   tp: 0,
+                  masterTicket: String(oldPos.ticket),
                 });
               } else {
                 db.eaCommands.push({
@@ -529,8 +548,8 @@ const server = http.createServer(async (req, res) => {
                   ownerEmail: acc.ownerEmail,
                   type: 'CLOSE',
                   symbol: mappedSymbol,
-                  side: oldPos.side === 'SELL' ? 'SELL' : 'BUY',
-                  lots: 0,
+                  side: slavePosSide,
+                  lots: scaledCloseLots,
                   sl: 0,
                   tp: 0,
                   status: 'PENDING',
@@ -2003,28 +2022,97 @@ const server = http.createServer(async (req, res) => {
 });
 
 /**
- * Dispatches a Slave trade command across Direct Go MT5 Socket (~20ms) or Wine v3.0 File-IPC (~300ms).
+ * Dispatches a Slave trade command across Direct Go MT5 Socket (~15ms) or Wine v3.0 File-IPC (~300ms),
+ * auto-healing dropped Direct Go sessions and recording real broker fill status & execution price.
  */
-function dispatchSlaveTradeCommand(slave, cmd) {
+function dispatchSlaveTradeCommand(slave, cmd, orderRecordId = null) {
   if (slave.connectionMode === 'nexadirect-go') {
-    executeDirectMt5Trade({
-      accountId: slave.id,
-      type: cmd.type,
-      symbol: cmd.symbol,
-      side: cmd.side,
-      lots: cmd.lots,
-      sl: cmd.sl,
-      tp: cmd.tp,
-    }).catch((err) => {
-      console.error(`[NexaDirect] Slave ${slave.id} ${cmd.type} error:`, err?.message || err);
+    (async () => {
+      let res = await executeDirectMt5Trade({
+        accountId: slave.id,
+        type: cmd.type,
+        symbol: cmd.symbol,
+        side: cmd.side,
+        lots: cmd.lots,
+        sl: cmd.sl,
+        tp: cmd.tp,
+        masterTicket: cmd.masterTicket,
+      });
+
+      // Auto-heal if Direct Go daemon restarted and hasn't re-registered this session yet
+      if (
+        !res.ok &&
+        (res.status === 404 || /Session not active|unreachable|closed/i.test(String(res.error || '')))
+      ) {
+        const plainPassword = decryptSecret(slave.encryptedPassword);
+        if (plainPassword) {
+          const reconn = await connectDirectMt5Account({
+            accountId: slave.id,
+            loginId: slave.loginId,
+            password: plainPassword,
+            brokerServer: slave.brokerServer,
+          });
+          if (reconn.ok) {
+            res = await executeDirectMt5Trade({
+              accountId: slave.id,
+              type: cmd.type,
+              symbol: cmd.symbol,
+              side: cmd.side,
+              lots: cmd.lots,
+              sl: cmd.sl,
+              tp: cmd.tp,
+              masterTicket: cmd.masterTicket,
+            });
+          }
+        }
+      }
+
+      if (!res.ok) {
+        console.error(
+          `[NexaDirect] Slave ${slave.id} (${slave.nickname}) ${cmd.type} ${cmd.symbol} failed:`,
+          res.error || res
+        );
+      }
+
+      if (orderRecordId) {
+        const freshDb = loadDb();
+        const ord = freshDb.orders.find((o) => o.id === orderRecordId);
+        if (ord) {
+          ord.status = res.ok ? 'Filled' : 'Failed';
+          if (res.ok && Number(res.price) > 0) {
+            ord.price = Number(res.price);
+          }
+          if (Number(res.latencyMs) > 0) {
+            ord.latencyMs = Math.max(4, Math.min(250, Number(res.latencyMs)));
+          }
+          if (!res.ok && res.error) {
+            const targetAcc = freshDb.accounts.find((a) => a.id === slave.id);
+            if (targetAcc) {
+              targetAcc.lastSyncNote = `Copy warning: ${String(res.error).slice(0, 90)}`;
+            }
+          }
+          saveDb(freshDb);
+        }
+      }
+    })().catch((err) => {
+      console.error(`[NexaDirect] Slave ${slave.id} ${cmd.type} fatal:`, err?.message || err);
     });
     return;
   }
+
   const isSlaveMt4 = String(slave.platform || '').toLowerCase().includes('4');
   if (isSlaveMt4) {
     appendVpsMt4NodeCommand(slave.id, cmd);
   } else {
     appendVpsNodeCommand(slave.id, cmd);
+  }
+  if (orderRecordId) {
+    const freshDb = loadDb();
+    const ord = freshDb.orders.find((o) => o.id === orderRecordId);
+    if (ord) {
+      ord.status = 'Filled';
+      saveDbDebounced(freshDb, 2000);
+    }
   }
 }
 
@@ -2215,6 +2303,7 @@ async function reconcileVpsNodes() {
 }
 
 let syncTickInFlight = false;
+let lastAutoReconcileAt = 0;
 
 server.listen(PORT, () => {
   console.log(`[NexaCopier Backend] REST API listening on http://localhost:${PORT}`);
@@ -2233,6 +2322,21 @@ server.listen(PORT, () => {
         (a) => a.enabled && a.connectionMode === 'nexadirect-go'
       );
       const directStates = hasDirectAccounts ? await fetchAllDirectMt5States() : null;
+      if (
+        hasDirectAccounts &&
+        directStates &&
+        Date.now() - lastAutoReconcileAt > 15000 &&
+        db.accounts.some(
+          (a) =>
+            a.enabled &&
+            a.status !== 'Disconnected' &&
+            a.connectionMode === 'nexadirect-go' &&
+            !directStates[a.id]
+        )
+      ) {
+        lastAutoReconcileAt = Date.now();
+        reconcileVpsNodes();
+      }
 
       let telemetryDirty = false;
       let tradeExecuted = false;
@@ -2337,12 +2441,12 @@ server.listen(PORT, () => {
                   lots: scaledLots,
                   sl: settings.copySlTp ? Number(pos.sl || 0) : 0,
                   tp: settings.copySlTp ? Number(pos.tp || 0) : 0,
+                  masterTicket: String(pos.ticket),
                 };
 
-                dispatchSlaveTradeCommand(slave, cmd);
-
+                const ordId = `ord-s-${cmdId}`;
                 db.orders.unshift({
-                  id: `ord-s-${cmdId}`,
+                  id: ordId,
                   commandId: cmdId,
                   ownerEmail: acc.ownerEmail,
                   dateTime: nowStr,
@@ -2357,9 +2461,11 @@ server.listen(PORT, () => {
                   sl: settings.copySlTp && pos.sl ? Number(pos.sl) : null,
                   tp: settings.copySlTp && pos.tp ? Number(pos.tp) : null,
                   pnlUsd: 0,
-                  latencyMs: slave.connectionMode === 'nexadirect-go' ? 9 : 14,
-                  status: 'Filled',
+                  latencyMs: slave.connectionMode === 'nexadirect-go' ? 12 : 16,
+                  status: 'Pending',
                 });
+
+                dispatchSlaveTradeCommand(slave, cmd, ordId);
               }
             }
           }
@@ -2368,14 +2474,23 @@ server.listen(PORT, () => {
             if (!currTickets.has(String(oldPos.ticket))) {
               tradeExecuted = true;
               for (const slave of activeSlaves) {
+                const mult = Number(slave.multiplier || settings.defaultMultiplier || 1.0);
+                const scaledCloseLots = Math.max(
+                  0.01,
+                  Number((Number(oldPos.lots || 0.01) * mult).toFixed(2))
+                );
+                const slavePosSide = settings.reverseCopy
+                  ? oldPos.side === 'SELL' ? 'BUY' : 'SELL'
+                  : oldPos.side === 'SELL' ? 'SELL' : 'BUY';
                 const closeCmd = {
                   id: `cmd-close-${Date.now()}`,
                   type: 'CLOSE',
                   symbol: `${oldPos.symbol}${settings.symbolSuffix || ''}`,
-                  side: oldPos.side === 'SELL' ? 'SELL' : 'BUY',
-                  lots: 0,
+                  side: slavePosSide,
+                  lots: scaledCloseLots,
                   sl: 0,
                   tp: 0,
+                  masterTicket: String(oldPos.ticket),
                 };
                 dispatchSlaveTradeCommand(slave, closeCmd);
               }

@@ -103,10 +103,19 @@ export async function fetchAllDirectMt5States() {
   }
 }
 
-export async function executeDirectMt5Trade({ accountId, type, symbol, side, lots, sl, tp }) {
+export async function executeDirectMt5Trade({
+  accountId,
+  type,
+  symbol,
+  side,
+  lots,
+  sl,
+  tp,
+  masterTicket,
+}) {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
+    const timer = setTimeout(() => controller.abort(), 15000);
     const res = await fetch(`${DIRECT_ENGINE_BASE}/accounts/trade`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -118,6 +127,7 @@ export async function executeDirectMt5Trade({ accountId, type, symbol, side, lot
         lots: Number(lots || 0),
         sl: Number(sl || 0),
         tp: Number(tp || 0),
+        masterTicket: masterTicket ? String(masterTicket) : '',
       }),
       signal: controller.signal,
     });
@@ -125,6 +135,7 @@ export async function executeDirectMt5Trade({ accountId, type, symbol, side, lot
     const data = await res.json().catch(() => ({}));
     return {
       ok: Boolean(res.ok && data?.ok),
+      status: res.status,
       ...data,
     };
   } catch (err) {
