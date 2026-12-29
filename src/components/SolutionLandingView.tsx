@@ -10,20 +10,21 @@ import {
   HelpCircle,
   BookOpen,
 } from 'lucide-react';
-import { SEO_SOLUTIONS, SolutionLandingPage } from '../data/seoSolutions';
+import { SEO_SOLUTIONS, getSolutionBySlug } from '../data/seoSolutions';
 import { BLOG_POSTS } from '../data/blogPosts';
 
 interface SolutionLandingViewProps {
-  solution: SolutionLandingPage;
+  solutionSlug: string;
   onNavigatePath: (path: string) => void;
   onStartTrial: () => void;
 }
 
 export const SolutionLandingView: React.FC<SolutionLandingViewProps> = ({
-  solution,
+  solutionSlug,
   onNavigatePath,
   onStartTrial,
 }) => {
+  const solution = getSolutionBySlug(solutionSlug) || SEO_SOLUTIONS[0];
   const handleLink = (e: React.MouseEvent<HTMLAnchorElement>, path: string) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();

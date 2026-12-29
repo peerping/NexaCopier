@@ -1,6 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { exec } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -1545,8 +1546,9 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 401, { ok: false, error: 'Invalid admin email or password.' });
     }
 
-    // Public Bootstrap (used by homepage, pricing, blog, FAQs)
+    // Public Bootstrap (used by homepage, pricing, blog, FAQs — supports ?lite=1 & gzip caching)
     if (pathname === '/api/public/content' && method === 'GET') {
+      const isLite = url.searchParams.get('lite') === '1';
       const {
         metaApiToken: _hiddenMeta,
         paypalClientSecret: _hiddenPp,
@@ -1554,13 +1556,27 @@ const server = http.createServer(async (req, res) => {
         smtpPass: _hiddenSmtp,
         ...publicSettings
       } = db.settings || {};
-      return sendJson(res, 200, {
+      const payloadObj = {
         settings: publicSettings,
         pricing: db.pricing,
-        blog: db.blog,
+        ...(isLite ? {} : { blog: db.blog }),
         pricingFaqs: db.pricingFaqs,
         generalFaqs: db.generalFaqs,
-      });
+      };
+      const rawJson = JSON.stringify(payloadObj);
+      const acceptEnc = String(req.headers['accept-encoding'] || '');
+      const headers = {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'public, max-age=30, stale-while-revalidate=300',
+        'Access-Control-Allow-Origin': '*',
+      };
+      if (acceptEnc.includes('gzip') && rawJson.length > 512) {
+        const gz = zlib.gzipSync(Buffer.from(rawJson, 'utf8'));
+        res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' });
+        return res.end(gz);
+      }
+      res.writeHead(200, headers);
+      return res.end(rawJson);
     }
 
     // Public Contact Inquiry Submission

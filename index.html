@@ -251,9 +251,15 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="preconnect" href="https://www.paypal.com" />
-    <link rel="preconnect" href="https://www.paypalobjects.com" />
-    <link rel="preload" as="image" href="/hero-space-earth.jpg?v=6" fetchpriority="high" />
+    <link
+      rel="preload"
+      as="image"
+      type="image/webp"
+      href="/hero-space-earth.webp?v=7"
+      imagesrcset="/hero-space-earth-mobile.webp?v=7 960w, /hero-space-earth.webp?v=7 1920w"
+      imagesizes="100vw"
+      fetchpriority="high"
+    />
     <link
       href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Mona+Sans:wght@400;500;600;700;800&family=Syne:wght@700;800&display=swap"
       rel="stylesheet"
@@ -266,12 +272,26 @@
         rel="stylesheet"
       />
     </noscript>
-    <!-- Google Analytics / Google Tag Manager -->
-    <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-MXJV8WG3"></script>
+    <!-- Deferred Google Tag Manager (0ms impact on First Contentful Paint / LCP) -->
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
+      (function() {
+        var loaded = false;
+        function loadGtm() {
+          if (loaded) return;
+          loaded = true;
+          var s = document.createElement('script');
+          s.async = true;
+          s.src = 'https://www.googletagmanager.com/gtm.js?id=GTM-MXJV8WG3';
+          document.head.appendChild(s);
+        }
+        window.addEventListener('load', function() { setTimeout(loadGtm, 1800); }, { once: true });
+        ['scroll', 'pointerdown', 'keydown', 'touchstart'].forEach(function(ev) {
+          window.addEventListener(ev, loadGtm, { once: true, passive: true });
+        });
+      })();
     </script>
   </head>
   <body class="antialiased selection:bg-emerald-500/30 selection:text-emerald-200">

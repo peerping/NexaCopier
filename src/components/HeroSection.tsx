@@ -15,15 +15,24 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       id="hero"
       className="hero-space-root relative min-h-screen flex flex-col justify-center items-center pt-28 pb-20 px-4 sm:px-6 text-white"
     >
-      {/* Background Earth-from-Space Horizon Image — Ultra-HD with 18% Center Readability Overlay */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden bg-black">
-        <img
-          src="/hero-space-earth.jpg?v=6"
-          alt="Earth orbital sunrise from space"
-          fetchPriority="high"
-          decoding="async"
-          className="w-full h-full object-cover object-center opacity-100 contrast-[1.05] saturate-[1.08] select-none"
-        />
+      {/* Background Earth-from-Space Horizon Image — Responsive WebP (60KB mobile / 180KB desktop) */}
+      <div className="absolute inset-0 pointer-events-none overflow-hidden bg-[#080d0f]">
+        <picture>
+          <source
+            type="image/webp"
+            srcSet="/hero-space-earth-mobile.webp?v=7 960w, /hero-space-earth.webp?v=7 1920w"
+            sizes="100vw"
+          />
+          <img
+            src="/hero-space-earth.jpg?v=6"
+            alt="Earth orbital sunrise from space"
+            width={1920}
+            height={1080}
+            fetchPriority="high"
+            decoding="async"
+            className="w-full h-full object-cover object-center opacity-100 contrast-[1.05] saturate-[1.08] select-none"
+          />
+        </picture>
         {/* Crisp edge blend + 15-20% dark overlay behind the headline for crystal-clear readability */}
         <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/20 to-[#070A0F]/80" />
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_56%_40%_at_50%_46%,rgba(0,0,0,0.20)_0%,transparent_100%)]" />

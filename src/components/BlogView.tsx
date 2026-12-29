@@ -61,15 +61,23 @@ export const BlogView: React.FC<BlogViewProps> = ({
           <article className="rounded-3xl bg-white dark:bg-[#0D1118] border border-slate-200 dark:border-white/10 overflow-hidden shadow-sm">
             {activePost.bannerImage && (
               <div className="relative aspect-[16/9] w-full overflow-hidden bg-slate-900">
-                <img
-                  src={activePost.bannerImage}
-                  alt={activePost.bannerAlt || activePost.title}
-                  width={1200}
-                  height={675}
-                  fetchPriority="high"
-                  decoding="async"
-                  className="w-full h-full object-cover"
-                />
+                <picture>
+                  {activePost.bannerImage.endsWith('.jpg') && (
+                    <source
+                      type="image/webp"
+                      srcSet={activePost.bannerImage.replace(/\.jpg$/i, '.webp')}
+                    />
+                  )}
+                  <img
+                    src={activePost.bannerImage}
+                    alt={activePost.bannerAlt || activePost.title}
+                    width={1200}
+                    height={675}
+                    fetchPriority="high"
+                    decoding="async"
+                    className="w-full h-full object-cover"
+                  />
+                </picture>
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-slate-950/15 to-transparent" />
                 <span className="absolute bottom-4 left-6 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500 text-slate-950 shadow-lg">
                   {activePost.tag}
@@ -221,15 +229,23 @@ export const BlogView: React.FC<BlogViewProps> = ({
             >
               {article.bannerImage && (
                 <div className="relative aspect-[16/9] w-full overflow-hidden bg-slate-900">
-                  <img
-                    src={article.bannerImage}
-                    alt={article.bannerAlt || article.title}
-                    width={1200}
-                    height={675}
-                    loading="lazy"
-                    decoding="async"
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  />
+                  <picture>
+                    {article.bannerImage.endsWith('.jpg') && (
+                      <source
+                        type="image/webp"
+                        srcSet={article.bannerImage.replace(/\.jpg$/i, '.webp')}
+                      />
+                    )}
+                    <img
+                      src={article.bannerImage}
+                      alt={article.bannerAlt || article.title}
+                      width={1200}
+                      height={675}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                  </picture>
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-950/65 via-transparent to-transparent" />
                   <span className="absolute bottom-3 left-3 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500 text-slate-950 shadow">
                     {article.tag}

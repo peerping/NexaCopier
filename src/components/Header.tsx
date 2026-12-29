@@ -10,6 +10,7 @@ interface HeaderProps {
   activeView: ActiveView;
   onNavigate: (view: ActiveView, hash?: string) => void;
   onOpenAuth: (mode: 'register' | 'login') => void;
+  onPrefetch?: (target: 'cockpit' | 'blog' | 'auth') => void;
   userEmail: string | null;
   onLogout: () => void;
 }
@@ -20,6 +21,7 @@ export const Header: React.FC<HeaderProps> = ({
   activeView,
   onNavigate,
   onOpenAuth,
+  onPrefetch,
   userEmail,
   onLogout,
 }) => {
@@ -35,10 +37,10 @@ export const Header: React.FC<HeaderProps> = ({
   const isHeroOverlay = activeView === 'home' && !scrolled;
 
   const navLinks = [
-    { label: 'Cockpit', emoji: '🚀', action: () => onNavigate('cockpit') },
-    { label: 'How To', emoji: '📘', action: () => onNavigate('home', '#how-to') },
-    { label: 'Pricing', emoji: '💎', action: () => onNavigate('home', '#pricing') },
-    { label: 'Blog', emoji: '📝', action: () => onNavigate('blog') },
+    { label: 'Cockpit', emoji: '🚀', prefetch: 'cockpit' as const, action: () => onNavigate('cockpit') },
+    { label: 'How To', emoji: '📘', prefetch: undefined, action: () => onNavigate('home', '#how-to') },
+    { label: 'Pricing', emoji: '💎', prefetch: undefined, action: () => onNavigate('home', '#pricing') },
+    { label: 'Blog', emoji: '📝', prefetch: 'blog' as const, action: () => onNavigate('blog') },
   ];
 
   const handleLinkClick = (fn: () => void) => {
@@ -74,6 +76,8 @@ export const Header: React.FC<HeaderProps> = ({
             return (
               <button
                 key={item.label}
+                onMouseEnter={() => item.prefetch && onPrefetch?.(item.prefetch)}
+                onTouchStart={() => item.prefetch && onPrefetch?.(item.prefetch)}
                 onClick={() => handleLinkClick(item.action)}
                 className={`cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition-all duration-200 ${
                   isActive
@@ -129,6 +133,8 @@ export const Header: React.FC<HeaderProps> = ({
           ) : (
             <>
               <button
+                onMouseEnter={() => onPrefetch?.('auth')}
+                onTouchStart={() => onPrefetch?.('auth')}
                 onClick={() => onOpenAuth('login')}
                 className={`cursor-pointer inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-sm font-semibold transition-all duration-200 border ${
                   isHeroOverlay
@@ -141,6 +147,8 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
 
               <button
+                onMouseEnter={() => onPrefetch?.('auth')}
+                onTouchStart={() => onPrefetch?.('auth')}
                 onClick={() => onOpenAuth('register')}
                 className="cursor-pointer inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-sm font-semibold text-slate-950 bg-gradient-to-r from-[#34D399] to-[#10B981] hover:from-[#6EE7B7] hover:to-[#10B981] shadow-[0_0_24px_rgba(16,185,129,0.35)] hover:shadow-[0_0_32px_rgba(16,185,129,0.55)] transition-all duration-200"
               >

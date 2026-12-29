@@ -23,7 +23,7 @@ export const BLOG_POSTS: BlogPost[] = [
     title: 'What Is a Forex Trade Copier and How Does It Work?',
     metaDescription:
       'A practical breakdown of how a Forex trade copier mirrors trades from one Master account to multiple MT4, MT5, and prop firm accounts in real time.',
-    bannerImage: '/blog/what-is-a-forex-trade-copier.jpg',
+    bannerImage: '/blog/what-is-a-forex-trade-copier.webp',
     bannerAlt: 'Multi-screen Forex trader desk with live candlestick charts and tablet technical analysis',
     readTime: '6 min read',
     date: 'December 23, 2026',
@@ -93,7 +93,7 @@ export const BLOG_POSTS: BlogPost[] = [
     title: 'Best Cloud Trade Copier for MT4 & MT5 Without a VPS (2026 Guide)',
     metaDescription:
       'Compare cloud trade copiers vs Windows VPS EAs in 2026. Copy trades across MT4, MT5, cTrader, and DXtrade in under 20ms with zero VPS and a 7-day free trial.',
-    bannerImage: '/blog/cloud-trade-copier-mt4-mt5.jpg',
+    bannerImage: '/blog/cloud-trade-copier-mt4-mt5.webp',
     bannerAlt: 'High-speed Equinix cloud server racks powering sub-20ms MT4 and MT5 trade copying',
     readTime: '6 min read',
     date: 'December 21, 2026',
@@ -150,7 +150,7 @@ export const BLOG_POSTS: BlogPost[] = [
     title: 'How to Copy Trades Across Multiple Prop Firm Accounts Safely in 2026',
     metaDescription:
       'Scale FTMO, FundedNext, The5ers, and multi-broker funded accounts safely. Learn risk % multipliers, daily drawdown equity guards, and cloud copy trading rules.',
-    bannerImage: '/blog/prop-firm-multi-account-copier.jpg',
+    bannerImage: '/blog/prop-firm-multi-account-copier.webp',
     bannerAlt: 'Live candlestick trading chart with moving averages for prop firm risk management',
     readTime: '6 min read',
     date: 'December 18, 2026',
@@ -207,7 +207,7 @@ export const BLOG_POSTS: BlogPost[] = [
     title: 'MT4 to MT5 & Cross-Broker Trade Copying: Complete Setup & Symbol Mapping Guide',
     metaDescription:
       'Copy trades seamlessly between MT4 and MT5 across Exness, Vantage, OctaFX, XM, RoboForex, and Valetax with automatic symbol mapping and zero EA installation.',
-    bannerImage: '/blog/mt4-to-mt5-cross-broker-guide.jpg',
+    bannerImage: '/blog/mt4-to-mt5-cross-broker-guide.webp',
     bannerAlt: 'Multi-asset Forex, Gold, and Crypto trading terminal displaying live cross-broker symbols',
     readTime: '5 min read',
     date: 'December 15, 2026',

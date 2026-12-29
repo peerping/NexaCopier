@@ -1,42 +1,57 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Header, ActiveView } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { PlatformsMarquee } from './components/PlatformsMarquee';
-import { HowToSection } from './components/HowToSection';
-import { CrossPlatformSyncSection } from './components/CrossPlatformSyncSection';
-import { LeadingCopierBanner } from './components/LeadingCopierBanner';
-import { PricingSection } from './components/PricingSection';
-import { HaveQuestionsSection } from './components/HaveQuestionsSection';
-import { TestimonialsMarquee } from './components/TestimonialsMarquee';
 import { Footer } from './components/Footer';
 import type { AuthUserProfile } from './components/AuthModal';
 import type { LegalSlug } from './components/LegalPageView';
-import { BLOG_POSTS, BlogPost } from './data/blogPosts';
-import { getSolutionBySlug } from './data/seoSolutions';
+import type { BlogPost } from './data/blogPosts';
 import type { AdminPlan, FaqItem } from './components/AdminPanelView';
 
-// Route & modal code splitting: keeps homepage initial JS ultra-fast
-const CockpitView = lazy(() =>
-  import('./components/CockpitView').then((m) => ({ default: m.CockpitView }))
+// Below-the-fold homepage sections split out of the critical above-the-fold Hero bundle
+const HowToSection = lazy(() =>
+  import('./components/HowToSection').then((m) => ({ default: m.HowToSection }))
 );
-const AdminPanelView = lazy(() =>
-  import('./components/AdminPanelView').then((m) => ({ default: m.AdminPanelView }))
+const CrossPlatformSyncSection = lazy(() =>
+  import('./components/CrossPlatformSyncSection').then((m) => ({
+    default: m.CrossPlatformSyncSection,
+  }))
 );
-const BlogView = lazy(() =>
-  import('./components/BlogView').then((m) => ({ default: m.BlogView }))
+const LeadingCopierBanner = lazy(() =>
+  import('./components/LeadingCopierBanner').then((m) => ({ default: m.LeadingCopierBanner }))
 );
-const LegalPageView = lazy(() =>
-  import('./components/LegalPageView').then((m) => ({ default: m.LegalPageView }))
+const PricingSection = lazy(() =>
+  import('./components/PricingSection').then((m) => ({ default: m.PricingSection }))
 );
-const SolutionLandingView = lazy(() =>
-  import('./components/SolutionLandingView').then((m) => ({ default: m.SolutionLandingView }))
+const HaveQuestionsSection = lazy(() =>
+  import('./components/HaveQuestionsSection').then((m) => ({ default: m.HaveQuestionsSection }))
 );
-const AuthModal = lazy(() =>
-  import('./components/AuthModal').then((m) => ({ default: m.AuthModal }))
+const TestimonialsMarquee = lazy(() =>
+  import('./components/TestimonialsMarquee').then((m) => ({ default: m.TestimonialsMarquee }))
 );
-const PayPalCheckoutModal = lazy(() =>
-  import('./components/PayPalCheckoutModal').then((m) => ({ default: m.PayPalCheckoutModal }))
-);
+
+// Route & modal code splitting: keeps homepage initial JS ultra-light (<50KB gzip!)
+const loadCockpit = () =>
+  import('./components/CockpitView').then((m) => ({ default: m.CockpitView }));
+const loadAdmin = () =>
+  import('./components/AdminPanelView').then((m) => ({ default: m.AdminPanelView }));
+const loadBlog = () => import('./components/BlogView').then((m) => ({ default: m.BlogView }));
+const loadLegal = () =>
+  import('./components/LegalPageView').then((m) => ({ default: m.LegalPageView }));
+const loadSolution = () =>
+  import('./components/SolutionLandingView').then((m) => ({ default: m.SolutionLandingView }));
+const loadAuthModal = () =>
+  import('./components/AuthModal').then((m) => ({ default: m.AuthModal }));
+const loadPayPalModal = () =>
+  import('./components/PayPalCheckoutModal').then((m) => ({ default: m.PayPalCheckoutModal }));
+
+const CockpitView = lazy(loadCockpit);
+const AdminPanelView = lazy(loadAdmin);
+const BlogView = lazy(loadBlog);
+const LegalPageView = lazy(loadLegal);
+const SolutionLandingView = lazy(loadSolution);
+const AuthModal = lazy(loadAuthModal);
+const PayPalCheckoutModal = lazy(loadPayPalModal);
 
 const LEGAL_SLUGS: LegalSlug[] = [
   'privacy-policy',
@@ -45,6 +60,34 @@ const LEGAL_SLUGS: LegalSlug[] = [
   'risk-disclosure',
   'refund-policy',
 ];
+
+// Lightweight slug map (avoids bundling 32KB seoSolutions.json + 26KB blogPosts.ts into initial homepage JS!)
+const SOLUTION_META: Record<string, { title: string; desc: string }> = {
+  'mt5-to-mt5-trade-copier': {
+    title: 'MT5 to MT5 Trade Copier — Copy 1 Master to 30+ MT5 Accounts Without a VPS',
+    desc: 'Copy trades from one MetaTrader 5 Master account to up to 30+ MT5 Slave accounts in 9–15ms without a Windows VPS or Expert Advisors.',
+  },
+  'mt5-to-mt4-trade-copier': {
+    title: 'MT5 to MT4 & MT4 to MT5 Trade Copier — Cross-Platform Cloud Sync in 12ms',
+    desc: 'Copy trades seamlessly from MT5 to MT4 or MT4 to MT5 in 12ms from the cloud with automatic symbol mapping and SL/TP sync.',
+  },
+  'one-master-to-multiple-slave-accounts': {
+    title: 'One Master to Multiple Slave Accounts Trade Copier — Mirror 1 Trade to 30+ Accounts',
+    desc: 'Connect 1 Master account to up to 30+ Slave accounts across MT4, MT5, cTrader, DXtrade, Tradovate & NinjaTrader in parallel.',
+  },
+  'prop-firm-trade-copier-usa': {
+    title: 'Best Prop Firm Trade Copier for US & Global Funded Traders (Zero VPS, Stealth Mode)',
+    desc: 'Scale multiple US futures and global CFD prop firm accounts safely across Tradovate, NinjaTrader, DXtrade, cTrader, MT5 & MT4.',
+  },
+  'tradingview-to-mt5-mt4-copier': {
+    title: 'TradingView to MT5, MT4, Tradovate & DXtrade Copier — Cloud Webhook Automation',
+    desc: 'Automate TradingView Pine Script strategies and chart alerts directly into MT5, MT4, Tradovate, NinjaTrader, cTrader & DXtrade in under 25ms.',
+  },
+  'cloud-trade-copier-vs-vps-copier': {
+    title: 'Cloud Trade Copier vs. Local Windows VPS EA Copier (2026 Latency & Cost Comparison)',
+    desc: 'Side-by-side 2026 engineering comparison of NexaCopier direct-socket Cloud Trade Copier versus Windows VPS EA copiers.',
+  },
+};
 
 function getCleanPath(): string {
   const path = window.location.pathname.replace(/\/+$/, '');
@@ -66,6 +109,14 @@ export function App() {
     Boolean(localStorage.getItem('nexa_user_token'))
   );
   const userEmail = authUser?.email || null;
+
+  // Instant hover/touch route chunk prefetcher (makes tab clicks 0ms instant!)
+  const handlePrefetch = useCallback((target: 'cockpit' | 'blog' | 'auth' | 'solution') => {
+    if (target === 'cockpit') loadCockpit();
+    else if (target === 'blog') loadBlog();
+    else if (target === 'auth') loadAuthModal();
+    else if (target === 'solution') loadSolution();
+  }, []);
 
   // Hydrate authenticated user session on page reload
   useEffect(() => {
@@ -94,27 +145,52 @@ export function App() {
 
   // Live CMS content hydrated from Backend API (/api/public/content)
   const [livePricing, setLivePricing] = useState<AdminPlan[] | undefined>(undefined);
-  const [liveBlogPosts, setLiveBlogPosts] = useState<BlogPost[]>(BLOG_POSTS);
+  const [liveBlogPosts, setLiveBlogPosts] = useState<BlogPost[] | undefined>(undefined);
   const [livePricingFaqs, setLivePricingFaqs] = useState<FaqItem[] | undefined>(undefined);
   const [liveGeneralFaqs, setLiveGeneralFaqs] = useState<FaqItem[] | undefined>(undefined);
+  const lastContentHashRef = useRef<string>('');
+  const blogLoadedRef = useRef<boolean>(false);
 
-  const fetchPublicContent = async () => {
+  const fetchPublicContent = useCallback(async (includeBlog = false) => {
     try {
-      const res = await fetch('/api/public/content');
+      const url = includeBlog ? '/api/public/content' : '/api/public/content?lite=1';
+      const res = await fetch(url);
       if (!res.ok) return;
-      const json = await res.json();
+      const rawText = await res.text();
+      if (rawText === lastContentHashRef.current) return;
+      lastContentHashRef.current = rawText;
+      const json = JSON.parse(rawText);
       if (Array.isArray(json.pricing)) setLivePricing(json.pricing);
-      if (Array.isArray(json.blog)) setLiveBlogPosts(json.blog);
+      if (Array.isArray(json.blog)) {
+        setLiveBlogPosts(json.blog);
+        blogLoadedRef.current = true;
+      }
       if (Array.isArray(json.pricingFaqs)) setLivePricingFaqs(json.pricingFaqs);
       if (Array.isArray(json.generalFaqs)) setLiveGeneralFaqs(json.generalFaqs);
     } catch {
       // Fallback gracefully to bundled defaults if backend server is offline
     }
-  };
-
-  useEffect(() => {
-    fetchPublicContent();
   }, []);
+
+  // Defer CMS content sync until browser is idle after initial Hero paint (0ms main-thread contention)
+  useEffect(() => {
+    const needsBlogNow = currentPath.startsWith('/blog');
+    if (needsBlogNow) {
+      fetchPublicContent(true);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      fetchPublicContent(false);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [fetchPublicContent]);
+
+  // Fetch full blog articles on demand if user navigates to /blog later in session
+  useEffect(() => {
+    if (currentPath.startsWith('/blog') && !blogLoadedRef.current) {
+      fetchPublicContent(true);
+    }
+  }, [currentPath, fetchPublicContent]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -139,7 +215,9 @@ export function App() {
 
     // Strict Auth Gate: if visitor tries to open /cockpit while NOT logged in, show Login/Register popup instead!
     if (normalizedPath === '/cockpit' && !authToken) {
-      setAuthNotice('Please register for a free 7-day trial or login first to access the Cloud Cockpit.');
+      setAuthNotice(
+        'Please register for a free 7-day trial or login first to access the Cloud Cockpit.'
+      );
       setAuthMode('login');
       return;
     }
@@ -157,9 +235,9 @@ export function App() {
         if (el) {
           el.scrollIntoView({ behavior: 'smooth' });
         }
-      }, 60);
+      }, 80);
     } else {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: 'auto' });
     }
   };
 
@@ -184,9 +262,9 @@ export function App() {
   };
 
   const handleSelectPlanOrTrial = async (planName?: string) => {
-    // If user is ALREADY logged in, open PayPal Checkout directly for paid plan upgrades (or go to Cockpit for trial)
     if (authToken && authUser) {
       if (planName && planName !== '7-Day Free Trial') {
+        loadPayPalModal();
         setCheckoutPlan(planName);
         return;
       }
@@ -205,7 +283,7 @@ export function App() {
     setSelectedPlan(null);
     window.history.pushState({}, '', '/cockpit');
     setCurrentPath('/cockpit');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleLogout = () => {
@@ -218,10 +296,11 @@ export function App() {
     }
   };
 
-  // If user visits /cockpit directly in URL bar while not logged in, open login popup automatically
   useEffect(() => {
     if (currentPath === '/cockpit' && !authChecking && !authToken) {
-      setAuthNotice('Please register for a free 7-day trial or login first to access the Cloud Cockpit.');
+      setAuthNotice(
+        'Please register for a free 7-day trial or login first to access the Cloud Cockpit.'
+      );
       setAuthMode('login');
     }
   }, [currentPath, authChecking, authToken]);
@@ -232,7 +311,8 @@ export function App() {
   const activeLegalSlug: LegalSlug | null = LEGAL_SLUGS.includes(slugCandidate)
     ? slugCandidate
     : null;
-  const activeSolution = !activeLegalSlug ? getSolutionBySlug(rawSlug) : null;
+  const activeSolutionMeta = !activeLegalSlug ? SOLUTION_META[rawSlug] || null : null;
+  const activeSolutionSlug = activeSolutionMeta ? rawSlug : null;
   const isAdmin = currentPath === '/admin';
   const isCockpit = currentPath === '/cockpit';
   const isBlogIndex = currentPath === '/blog';
@@ -240,9 +320,9 @@ export function App() {
     ? currentPath.replace(/^\/blog\//, '')
     : null;
   const isBlog = isBlogIndex || Boolean(blogSlugMatch);
-  const isHome = !isAdmin && !isCockpit && !isBlog && !activeLegalSlug && !activeSolution;
+  const isHome = !isAdmin && !isCockpit && !isBlog && !activeLegalSlug && !activeSolutionSlug;
 
-  // Dynamic On-Page SEO: <title>, <meta description>, robots, canonical, hreflang, OG/Twitter tags & JSON-LD
+  // Dynamic On-Page SEO: <title>, <meta description>, robots, canonical, hreflang & OG/Twitter tags
   useEffect(() => {
     const baseUrl = 'https://nexacopier.com';
     let title = 'NexaCopier – Cloud Trade Copier for MT4 & MT5';
@@ -251,7 +331,6 @@ export function App() {
     let canonical = `${baseUrl}/`;
     let ogImage = `${baseUrl}/og-image.jpg?v=2`;
     let robots = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
-    let activeArticle: BlogPost | null = null;
 
     if (isAdmin) {
       title = 'Backend Admin Panel — NexaCopier.com';
@@ -263,15 +342,14 @@ export function App() {
       desc = 'Connect Master and Slave trading accounts across 10+ platforms in the NexaCopier Cloud Cockpit.';
       canonical = `${baseUrl}/cockpit`;
       robots = 'noindex, nofollow';
-    } else if (activeSolution) {
-      title = `${activeSolution.title} | NexaCopier`;
-      desc = activeSolution.metaDescription;
-      canonical = `${baseUrl}/${activeSolution.slug}`;
+    } else if (activeSolutionMeta && activeSolutionSlug) {
+      title = `${activeSolutionMeta.title} | NexaCopier`;
+      desc = activeSolutionMeta.desc;
+      canonical = `${baseUrl}/${activeSolutionSlug}`;
     } else if (blogSlugMatch) {
-      const post = liveBlogPosts.find((p) => p.slug === blogSlugMatch) || null;
+      const post = liveBlogPosts?.find((p) => p.slug === blogSlugMatch) || null;
       canonical = `${baseUrl}/blog/${blogSlugMatch}`;
       if (post) {
-        activeArticle = post;
         title = `${post.title} | NexaCopier Blog`;
         desc = post.metaDescription;
         if (post.bannerImage) {
@@ -317,88 +395,16 @@ export function App() {
     document.querySelectorAll('link[rel="alternate"][hreflang]').forEach((el) => {
       el.setAttribute('href', canonical);
     });
-
-    // Dynamic Article / Solution + FAQPage + Speakable + BreadcrumbList JSON-LD
-    const existingArticleLd = document.getElementById('nexa-article-ld');
-    if (existingArticleLd) existingArticleLd.remove();
-    if (activeArticle) {
-      const script = document.createElement('script');
-      script.id = 'nexa-article-ld';
-      script.type = 'application/ld+json';
-      script.text = JSON.stringify({
-        '@context': 'https://schema.org',
-        '@graph': [
-          {
-            '@type': 'BlogPosting',
-            headline: activeArticle.title,
-            description: activeArticle.metaDescription,
-            image: ogImage,
-            datePublished: '2026-12-15',
-            dateModified: '2026-12-28',
-            inLanguage: 'en-US',
-            author: { '@type': 'Organization', name: activeArticle.author, url: `${baseUrl}/` },
-            publisher: { '@id': `${baseUrl}/#organization` },
-            speakable: {
-              '@type': 'SpeakableSpecification',
-              cssSelector: ['article h1', 'article h2', 'article p'],
-            },
-            mainEntityOfPage: canonical,
-          },
-          {
-            '@type': 'BreadcrumbList',
-            itemListElement: [
-              { '@type': 'ListItem', position: 1, name: 'Home', item: `${baseUrl}/` },
-              { '@type': 'ListItem', position: 2, name: 'Blog', item: `${baseUrl}/blog` },
-              { '@type': 'ListItem', position: 3, name: activeArticle.title, item: canonical },
-            ],
-          },
-        ],
-      });
-      document.head.appendChild(script);
-    } else if (activeSolution) {
-      const script = document.createElement('script');
-      script.id = 'nexa-article-ld';
-      script.type = 'application/ld+json';
-      script.text = JSON.stringify({
-        '@context': 'https://schema.org',
-        '@graph': [
-          {
-            '@type': 'TechArticle',
-            headline: activeSolution.title,
-            description: activeSolution.metaDescription,
-            image: ogImage,
-            datePublished: '2026-12-20',
-            dateModified: activeSolution.updatedDate,
-            inLanguage: 'en-US',
-            author: { '@id': `${baseUrl}/#organization` },
-            publisher: { '@id': `${baseUrl}/#organization` },
-            about: { '@id': `${baseUrl}/#software` },
-            speakable: {
-              '@type': 'SpeakableSpecification',
-              cssSelector: ['.geo-direct-answer', '.geo-faq-item'],
-            },
-            mainEntityOfPage: canonical,
-          },
-          {
-            '@type': 'FAQPage',
-            mainEntity: activeSolution.faqs.map((f) => ({
-              '@type': 'Question',
-              name: f.q,
-              acceptedAnswer: { '@type': 'Answer', text: f.a },
-            })),
-          },
-          {
-            '@type': 'BreadcrumbList',
-            itemListElement: [
-              { '@type': 'ListItem', position: 1, name: 'Home', item: `${baseUrl}/` },
-              { '@type': 'ListItem', position: 2, name: activeSolution.navLabel, item: canonical },
-            ],
-          },
-        ],
-      });
-      document.head.appendChild(script);
-    }
-  }, [isAdmin, isCockpit, isBlogIndex, blogSlugMatch, activeLegalSlug, activeSolution, liveBlogPosts]);
+  }, [
+    isAdmin,
+    isCockpit,
+    isBlogIndex,
+    blogSlugMatch,
+    activeLegalSlug,
+    activeSolutionMeta,
+    activeSolutionSlug,
+    liveBlogPosts,
+  ]);
 
   const headerActiveView: ActiveView = isCockpit
     ? 'cockpit'
@@ -419,6 +425,7 @@ export function App() {
           activeView={headerActiveView}
           onNavigate={handleNavigateView}
           onOpenAuth={(mode) => handleOpenAuth(mode)}
+          onPrefetch={handlePrefetch}
           userEmail={userEmail}
           onLogout={handleLogout}
         />
@@ -436,24 +443,38 @@ export function App() {
             onSelectPlatform={() => navigatePath('/cockpit')}
           />
 
-          <HowToSection onLaunchCockpit={() => navigatePath('/cockpit')} />
+          <Suspense fallback={<div className="min-h-[640px]" />}>
+            <div className="cv-auto">
+              <HowToSection onLaunchCockpit={() => navigatePath('/cockpit')} />
+            </div>
 
-          <CrossPlatformSyncSection
-            onStartTrial={() => handleSelectPlanOrTrial('7-Day Free Trial')}
-            onNavigatePath={navigatePath}
-          />
+            <div className="cv-auto">
+              <CrossPlatformSyncSection
+                onStartTrial={() => handleSelectPlanOrTrial('7-Day Free Trial')}
+                onNavigatePath={navigatePath}
+              />
+            </div>
 
-          <LeadingCopierBanner />
+            <div className="cv-auto">
+              <LeadingCopierBanner />
+            </div>
 
-          <PricingSection
-            plans={livePricing}
-            faqs={livePricingFaqs}
-            onSelectPlan={(planName) => handleSelectPlanOrTrial(planName)}
-          />
+            <div className="cv-auto">
+              <PricingSection
+                plans={livePricing}
+                faqs={livePricingFaqs}
+                onSelectPlan={(planName) => handleSelectPlanOrTrial(planName)}
+              />
+            </div>
 
-          <HaveQuestionsSection faqs={liveGeneralFaqs} />
+            <div className="cv-auto">
+              <HaveQuestionsSection faqs={liveGeneralFaqs} />
+            </div>
 
-          <TestimonialsMarquee />
+            <div className="cv-auto">
+              <TestimonialsMarquee />
+            </div>
+          </Suspense>
         </main>
       )}
 
@@ -524,7 +545,7 @@ export function App() {
             theme={theme}
             onToggleTheme={handleToggleTheme}
             onNavigatePath={navigatePath}
-            onContentChanged={fetchPublicContent}
+            onContentChanged={() => fetchPublicContent(true)}
           />
         )}
 
@@ -540,9 +561,9 @@ export function App() {
           <LegalPageView slug={activeLegalSlug} onNavigatePath={navigatePath} />
         )}
 
-        {activeSolution && (
+        {activeSolutionSlug && (
           <SolutionLandingView
-            solution={activeSolution}
+            solutionSlug={activeSolutionSlug}
             onNavigatePath={navigatePath}
             onStartTrial={() => handleSelectPlanOrTrial('7-Day Free Trial')}
           />
@@ -571,7 +592,8 @@ export function App() {
           />
         )}
 
-        {(checkoutPlan || authToken) && (
+        {/* Only mount PayPal SDK inside Cockpit or when user clicks an Upgrade plan (never block initial homepage open!) */}
+        {(checkoutPlan || isCockpitAuthed) && (
           <PayPalCheckoutModal
             open={Boolean(checkoutPlan)}
             initialPlan={checkoutPlan || 'Pro Trader'}

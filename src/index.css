@@ -51,6 +51,8 @@
     radial-gradient(1.5px 1.5px at 67% 52%, rgba(255, 255, 255, 0.6), transparent),
     radial-gradient(1px 1px at 88% 64%, rgba(255, 255, 255, 0.5), transparent);
   background-size: 620px 620px;
+  will-change: transform;
+  transform: translateZ(0);
   animation: starDrift1 95s linear infinite;
 }
 
@@ -117,7 +119,8 @@
   width: 150px;
   height: 1.5px;
   background: linear-gradient(90deg, rgba(167, 243, 208, 0.95), rgba(16, 185, 129, 0.45), transparent);
-  filter: drop-shadow(0 0 6px rgba(16, 185, 129, 0.85));
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.75);
+  will-change: transform, opacity;
   animation: shoot 6.5s ease-in-out infinite;
   pointer-events: none;
 }
@@ -155,13 +158,33 @@
 .animate-marquee-single {
   display: flex;
   width: max-content;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
   animation: marqueeLeft 38s linear infinite;
 }
 
 .animate-marquee-right {
   display: flex;
   width: max-content;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
   animation: marqueeRight 42s linear infinite;
+}
+
+/* Skips layout & paint of below-the-fold sections until scrolled near viewport */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 680px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-starfield,
+  .shooting-star,
+  .animate-float-slow,
+  .animate-marquee-single,
+  .animate-marquee-right {
+    animation: none !important;
+  }
 }
 
 .marquee-wrapper:hover .animate-marquee-single,

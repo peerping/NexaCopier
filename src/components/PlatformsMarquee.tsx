@@ -63,6 +63,10 @@ export const PlatformsMarquee: React.FC<PlatformsMarqueeProps> = ({
               <img
                 src={platform.logoUrl}
                 alt={platform.copierTitle}
+                width={150}
+                height={44}
+                loading="lazy"
+                decoding="async"
                 className="h-[36px] sm:h-[44px] w-auto max-w-[200px] object-contain rounded select-none"
                 draggable={false}
               />
