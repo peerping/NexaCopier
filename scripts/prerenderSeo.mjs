@@ -29,7 +29,10 @@ function esc(str) {
     .replace(/"/g, '&quot;');
 }
 
-function buildPageHtml(baseTemplate, { title, description, canonical, ogImage, extraJsonLd, bodyHtml }) {
+function buildPageHtml(
+  baseTemplate,
+  { title, description, canonical, ogImage, extraJsonLd, bodyHtml, injectIntoRoot = false }
+) {
   let html = baseTemplate;
 
   // Replace <title>
@@ -102,13 +105,21 @@ function buildPageHtml(baseTemplate, { title, description, canonical, ogImage, e
     html = html.replace(/<\/head>/i, ldTag);
   }
 
-  // Inject pre-rendered semantic crawlable HTML inside <div id="root">...</div>
-  // (React 19 createRoot().render() cleanly replaces this upon client JS execution)
   if (bodyHtml) {
-    html = html.replace(
-      /<div id="root"><\/div>/i,
-      `<div id="root">${bodyHtml}</div>`
-    );
+    if (injectIntoRoot) {
+      // Used ONLY in dist/_bot/ for non-JS AI crawlers (GPTBot, ClaudeBot, PerplexityBot, etc.)
+      html = html.replace(
+        /<div id="root"><\/div>/i,
+        `<div id="root">${bodyHtml}</div>`
+      );
+    } else {
+      // Standard browser HTML: keep <div id="root"></div> 100% empty (ZERO flash on page load!)
+      // and place semantic fallback inside <noscript> so JS-enabled browsers never paint unstyled text.
+      html = html.replace(
+        /<noscript>[\s\S]*?<\/noscript>(?=\s*<script type="module")/i,
+        `<noscript>${bodyHtml}</noscript>`
+      );
+    }
   }
 
   return html;
@@ -237,6 +248,18 @@ function writeRouteFile(routePath, htmlContent) {
   fs.writeFileSync(outPath, htmlContent, 'utf8');
 }
 
+function writeBothVariants(cleanTemplate, routePath, pageOpts) {
+  // 1. Human & Googlebot Chromium HTML: empty <div id="root"></div> (zero text flash!) + full <head> SEO/JSON-LD + <noscript>
+  const browserHtml = buildPageHtml(cleanTemplate, { ...pageOpts, injectIntoRoot: false });
+  writeRouteFile(routePath, browserHtml);
+
+  // 2. Non-JS AI Crawler HTML (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot): pre-rendered body in _bot/
+  const clean = routePath.replace(/^\/+|\/+$/g, '');
+  const botRoute = clean ? `/_bot/${clean}` : '/_bot';
+  const botHtml = buildPageHtml(cleanTemplate, { ...pageOpts, injectIntoRoot: true });
+  writeRouteFile(botRoute, botHtml);
+}
+
 function main() {
   const baseIndexPath = path.join(DIST_DIR, 'index.html');
   if (!fs.existsSync(baseIndexPath)) {
@@ -249,7 +272,7 @@ function main() {
   let generatedCount = 0;
 
   // 1. Pre-render Homepage (/)
-  const homeHtml = buildPageHtml(cleanTemplate, {
+  writeBothVariants(cleanTemplate, '/', {
     title: 'NexaCopier – Cloud Trade Copier for MT4 & MT5',
     description:
       'One Trade. Every Account. Connected Instantly. Cloud Trade Copier for MT4, MT5, cTrader, DXtrade, Tradovate, NinjaTrader, Fortex, TradingView & more.',
@@ -258,7 +281,6 @@ function main() {
     extraJsonLd: null,
     bodyHtml: renderHomeBodyHtml(),
   });
-  writeRouteFile('/', homeHtml);
   generatedCount++;
 
   // 2. Pre-render 6 High-Intent USA & Global Solution Pillar Pages
@@ -302,7 +324,7 @@ function main() {
       ],
     };
 
-    const html = buildPageHtml(cleanTemplate, {
+    writeBothVariants(cleanTemplate, `/${sol.slug}`, {
       title: `${sol.title} | NexaCopier`,
       description: sol.metaDescription,
       canonical,
@@ -310,12 +332,11 @@ function main() {
       extraJsonLd: ld,
       bodyHtml: renderSolutionBodyHtml(sol),
     });
-    writeRouteFile(`/${sol.slug}`, html);
     generatedCount++;
   }
 
   // 3. Pre-render /blog Index
-  const blogIndexHtml = buildPageHtml(cleanTemplate, {
+  writeBothVariants(cleanTemplate, '/blog', {
     title: 'Blog & Cloud Trade Copying Guides — NexaCopier.com',
     description:
       'Playbooks, MT4 & MT5 setup guides, cross-broker symbol mapping tutorials, and prop firm risk management strategies from NexaCopier.',
@@ -331,7 +352,6 @@ function main() {
     },
     bodyHtml: renderBlogIndexBodyHtml(),
   });
-  writeRouteFile('/blog', blogIndexHtml);
   generatedCount++;
 
   // 4. Pre-render all /blog/:slug Articles
@@ -373,7 +393,7 @@ function main() {
       ],
     };
 
-    const html = buildPageHtml(cleanTemplate, {
+    writeBothVariants(cleanTemplate, `/blog/${post.slug}`, {
       title: `${post.title} | NexaCopier Blog`,
       description: post.metaDescription,
       canonical,
@@ -381,7 +401,6 @@ function main() {
       extraJsonLd: ld,
       bodyHtml: renderBlogArticleBodyHtml(post),
     });
-    writeRouteFile(`/blog/${post.slug}`, html);
     generatedCount++;
   }
 
@@ -416,7 +435,7 @@ function main() {
 
   for (const lp of legalPages) {
     const canonical = `${BASE_URL}/${lp.slug}`;
-    const html = buildPageHtml(cleanTemplate, {
+    writeBothVariants(cleanTemplate, `/${lp.slug}`, {
       title: lp.title,
       description: lp.desc,
       canonical,
@@ -426,7 +445,6 @@ function main() {
         lp.title
       )}</h1><p>${esc(lp.desc)}</p>${renderNavLinksHtml()}</main>`,
     });
-    writeRouteFile(`/${lp.slug}`, html);
     generatedCount++;
   }
 
