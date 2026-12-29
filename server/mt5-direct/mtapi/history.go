@@ -3,6 +3,8 @@ package mtapi
 import (
 	"context"
 	"encoding/binary"
+	"math"
+	"sort"
 	"time"
 
 	"github.com/voorz/mtapi/internal/wire"
@@ -12,15 +14,268 @@ import (
 // inside the command-4 response.
 const orderRecordSize = 356
 
-// Positions fetches the open positions (command 4). The Profit
-// fields are refreshed from the streamed quotes where the server
-// only serves a login-time snapshot; see livePositions.
+// initPositionBaseline captures the session-start open positions (command 4)
+// and marks all pre-existing historical deals (command 5) so subsequent
+// Positions() calls accurately reflect live opens, partial closes, and full
+// closes even on MT5 WebSocket clusters where command 4 freezes at login.
+func (c *Client) initPositionBaseline(ctx context.Context) error {
+	bctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+
+	posResp, err := c.sendAndWait(bctx, wire.CmdPositions, nil, wire.CmdPositions)
+	if err != nil {
+		return err
+	}
+	baseList := parsePositions(posResp.Body)
+	now := time.Now()
+	deals, _ := c.Deals(bctx, now.Add(-72*time.Hour), now.Add(48*time.Hour))
+
+	baseMap := make(map[int64]Position, len(baseList))
+	for _, p := range baseList {
+		baseMap[p.Ticket] = p
+	}
+
+	sort.Slice(deals, func(i, j int) bool { return deals[i].Ticket < deals[j].Ticket })
+
+	nonBaseVol := make(map[int64]float64)
+	for _, d := range deals {
+		if d.Type != TypeBuy && d.Type != TypeSell {
+			continue
+		}
+		posID := d.Position
+		if posID == 0 {
+			posID = d.Order
+		}
+		if posID == 0 {
+			continue
+		}
+		if _, inBase := baseMap[posID]; inBase {
+			continue
+		}
+		switch d.Entry {
+		case DealEntryIn:
+			nonBaseVol[posID] += d.Volume
+		case DealEntryOut, 3:
+			nonBaseVol[posID] -= d.Volume
+		case 2:
+			nonBaseVol[posID] = d.Volume - nonBaseVol[posID]
+		}
+	}
+
+	baseDeals := make(map[int64]bool, len(deals))
+	for _, d := range deals {
+		posID := d.Position
+		if posID == 0 {
+			posID = d.Order
+		}
+		if _, inBase := baseMap[posID]; inBase {
+			baseDeals[d.Ticket] = true
+		} else if nonBaseVol[posID] <= 1e-6 {
+			baseDeals[d.Ticket] = true
+		}
+	}
+
+	c.stateMu.Lock()
+	c.sessionStart = now
+	c.basePositions = baseMap
+	c.baselineDeals = baseDeals
+	c.closedCache = make(map[int64]time.Time)
+	c.stateMu.Unlock()
+	return nil
+}
+
+// Positions fetches the live open positions by reconciling the login-time
+// command-4 snapshot with live post-login deals (command 5) and in-flight
+// local trade caches, then refreshing floating profit from live quotes.
 func (c *Client) Positions(ctx context.Context) ([]Position, error) {
 	resp, err := c.sendAndWait(ctx, wire.CmdPositions, nil, wire.CmdPositions)
 	if err != nil {
 		return nil, err
 	}
-	return c.livePositions(ctx, parsePositions(resp.Body)), nil
+	cmdList := parsePositions(resp.Body)
+	cmdMap := make(map[int64]Position, len(cmdList))
+	for _, p := range cmdList {
+		cmdMap[p.Ticket] = p
+	}
+
+	c.stateMu.RLock()
+	sessStart := c.sessionStart
+	hasBaseline := !sessStart.IsZero()
+	baseMap := make(map[int64]Position, len(c.basePositions))
+	for k, v := range c.basePositions {
+		baseMap[k] = v
+	}
+	baseDeals := make(map[int64]bool, len(c.baselineDeals))
+	for k, v := range c.baselineDeals {
+		baseDeals[k] = v
+	}
+	posCacheSnap := make(map[int64]Position, len(c.posCache))
+	for k, v := range c.posCache {
+		posCacheSnap[k] = v
+	}
+	closedSnap := make(map[int64]time.Time, len(c.closedCache))
+	for k, v := range c.closedCache {
+		closedSnap[k] = v
+	}
+	c.stateMu.RUnlock()
+
+	if !hasBaseline {
+		return c.livePositions(ctx, cmdList), nil
+	}
+
+	now := time.Now()
+	deals, dealsErr := c.Deals(ctx, sessStart.Add(-24*time.Hour), now.Add(48*time.Hour))
+
+	liveMap := make(map[int64]Position, len(baseMap)+4)
+	for id, bp := range baseMap {
+		if cp, ok := cmdMap[id]; ok {
+			bp.SL = cp.SL
+			bp.TP = cp.TP
+			bp.Profit = cp.Profit
+			bp.Swap = cp.Swap
+			bp.Commission = cp.Commission
+		}
+		liveMap[id] = bp
+	}
+
+	closedByDeal := make(map[int64]bool)
+	if dealsErr == nil {
+		sort.Slice(deals, func(i, j int) bool { return deals[i].Ticket < deals[j].Ticket })
+		for _, d := range deals {
+			if d.Type != TypeBuy && d.Type != TypeSell {
+				continue
+			}
+			if baseDeals[d.Ticket] {
+				continue
+			}
+			posID := d.Position
+			if posID == 0 {
+				posID = d.Order
+			}
+			if posID == 0 {
+				continue
+			}
+
+			switch d.Entry {
+			case DealEntryIn:
+				if ex, ok := liveMap[posID]; ok {
+					tot := ex.Volume + d.Volume
+					if tot > 0 {
+						ex.Price = (ex.Price*ex.Volume + d.Price*d.Volume) / tot
+					}
+					ex.Volume = math.Round(tot*1000) / 1000
+					liveMap[posID] = ex
+				} else {
+					np := Position{
+						Ticket:     posID,
+						Symbol:     d.Symbol,
+						Type:       d.Type,
+						Volume:     math.Round(d.Volume*1000) / 1000,
+						Price:      d.Price,
+						Profit:     d.Profit,
+						Swap:       d.Swap,
+						Commission: d.Commission,
+						Comment:    d.Comment,
+						Time:       d.Time,
+						Magic:      d.Magic,
+					}
+					if cp, ok := cmdMap[posID]; ok {
+						np.SL = cp.SL
+						np.TP = cp.TP
+						np.Profit = cp.Profit
+						np.Swap = cp.Swap
+						np.Commission = cp.Commission
+					}
+					liveMap[posID] = np
+				}
+				delete(closedByDeal, posID)
+
+			case DealEntryOut, 3:
+				if ex, ok := liveMap[posID]; ok {
+					rem := math.Round((ex.Volume-d.Volume)*1000) / 1000
+					if rem <= 1e-6 {
+						delete(liveMap, posID)
+						closedByDeal[posID] = true
+					} else {
+						ex.Volume = rem
+						liveMap[posID] = ex
+					}
+				} else {
+					closedByDeal[posID] = true
+				}
+
+			case 2:
+				if ex, ok := liveMap[posID]; ok {
+					rev := math.Round((d.Volume-ex.Volume)*1000) / 1000
+					if rev <= 1e-6 {
+						delete(liveMap, posID)
+						closedByDeal[posID] = true
+					} else {
+						ex.Type = d.Type
+						ex.Volume = rev
+						ex.Price = d.Price
+						liveMap[posID] = ex
+						delete(closedByDeal, posID)
+					}
+				}
+			}
+		}
+	} else {
+		for id, cp := range cmdMap {
+			liveMap[id] = cp
+		}
+	}
+
+	for tid, closedAt := range closedSnap {
+		if now.Sub(closedAt) < 15*time.Second {
+			delete(liveMap, tid)
+		}
+	}
+
+	for tid, cached := range posCacheSnap {
+		if closedByDeal[tid] {
+			continue
+		}
+		if closedAt, wasClosed := closedSnap[tid]; wasClosed && now.Sub(closedAt) < 15*time.Second {
+			continue
+		}
+		if ex, ok := liveMap[tid]; ok {
+			if cached.SL != 0 {
+				ex.SL = cached.SL
+			}
+			if cached.TP != 0 {
+				ex.TP = cached.TP
+			}
+			if ex.Comment == "" && cached.Comment != "" {
+				ex.Comment = cached.Comment
+			}
+			liveMap[tid] = ex
+		} else {
+			liveMap[tid] = cached
+		}
+	}
+
+	if len(closedByDeal) > 0 || len(closedSnap) > 0 {
+		c.stateMu.Lock()
+		for tid := range closedByDeal {
+			delete(c.posCache, tid)
+		}
+		for tid, closedAt := range c.closedCache {
+			if now.Sub(closedAt) >= 15*time.Second {
+				delete(c.closedCache, tid)
+			}
+		}
+		c.stateMu.Unlock()
+	}
+
+	out := make([]Position, 0, len(liveMap))
+	for _, p := range liveMap {
+		if p.Volume > 1e-6 {
+			out = append(out, p)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Ticket < out[j].Ticket })
+	return c.livePositions(ctx, out), nil
 }
 
 // Orders fetches the pending orders (command 4, the section after the
@@ -114,7 +369,9 @@ func (c *Client) Deals(ctx context.Context, from, to time.Time) ([]Deal, error) 
 		fromSec = uint32(from.Unix())
 	}
 	if to.IsZero() {
-		toSec = uint32(time.Now().Unix())
+		// Pad +48h ahead of UTC so broker servers running on EET/EEST (GMT+2/+3)
+		// or Asian timezones never filter out deals executed in the last few hours.
+		toSec = uint32(time.Now().Add(48 * time.Hour).Unix())
 	} else {
 		toSec = uint32(to.Unix())
 	}
@@ -144,13 +401,15 @@ func parseDeals(body []byte) []Deal {
 		}
 		vals, next := wire.ParseSeries(body, wire.DealSchema, off)
 		off = next
+		// Verified live on SELL open/close deals: field 6 (right after Symbol) is
+		// Deal.Type (0=BUY, 1=SELL, 2=BALANCE) and field 7 is Deal.Entry (0=IN, 1=OUT).
 		out = append(out, Deal{
 			Ticket:     vals.Int(0),
 			Order:      vals.Int(2),
 			Position:   vals.Int(19),
 			Symbol:     vals.Str(5),
-			Type:       int(vals.Int(7)),
-			Entry:      int(vals.Int(6)),
+			Type:       int(vals.Int(6)),
+			Entry:      int(vals.Int(7)),
 			Volume:     wire.VolumeToLots(vals.Uint(12)),
 			Price:      vals.Float(8),
 			Profit:     vals.Float(13),

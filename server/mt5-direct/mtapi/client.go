@@ -120,9 +120,13 @@ type Client struct {
 	hasAccount  bool
 	symbols     map[string]*Symbol
 	symbolByID  map[int64]string
-	quotes      map[string]Quote
-	posCache    map[int64]Position
-	orderCache  map[int64]Order
+	quotes        map[string]Quote
+	posCache      map[int64]Position
+	closedCache   map[int64]time.Time
+	sessionStart  time.Time
+	basePositions map[int64]Position
+	baselineDeals map[int64]bool
+	orderCache    map[int64]Order
 	execLearned map[string]uint32 // symbol -> learned market trade action
 	fillLearned map[string]uint32 // symbol -> learned filling mode (FillIOC/FillFOK/FillReturn)
 	subscribed  map[string]bool   // symbol names with a live subscription
@@ -172,9 +176,12 @@ func Dial(ctx context.Context, cfg Config) (*Client, error) {
 		tradeEvents: make(chan TradeEvent, 64),
 		symbols:     make(map[string]*Symbol),
 		symbolByID:  make(map[int64]string),
-		quotes:      make(map[string]Quote),
-		posCache:    make(map[int64]Position),
-		specTried:   make(map[string]time.Time),
+		quotes:        make(map[string]Quote),
+		posCache:      make(map[int64]Position),
+		closedCache:   make(map[int64]time.Time),
+		basePositions: make(map[int64]Position),
+		baselineDeals: make(map[int64]bool),
+		specTried:     make(map[string]time.Time),
 		orderCache:  make(map[int64]Order),
 		execLearned: make(map[string]uint32),
 		fillLearned: make(map[string]uint32),
@@ -204,6 +211,7 @@ func Dial(ctx context.Context, cfg Config) (*Client, error) {
 		c.Close()
 		return nil, fmt.Errorf("mtapi: load symbols: %w", err)
 	}
+	_ = c.initPositionBaseline(ctx)
 	return c, nil
 }
 
@@ -640,9 +648,15 @@ func (c *Client) recvLoop(sess *session) {
 			c.handleTradeEvent(resp.Body)
 		case wire.CmdSymbolSpec:
 			c.handleSpec(resp.Body)
+		case wire.CmdPosUpdate, wire.CmdAcctUpdate:
+			c.stateMu.RLock()
+			cb := c.onTrade
+			c.stateMu.RUnlock()
+			if cb != nil {
+				callSafely(func() { cb(TradeEvent{Retcode: RetcodeDone}) })
+			}
 		default:
-			// Account updates, system notices, position updates and
-			// heartbeat echoes carry no state this client tracks.
+			// System notices and heartbeat echoes carry no state this client tracks.
 		}
 	}
 }
@@ -810,6 +824,7 @@ func (c *Client) restoreSession(ctx context.Context) error {
 	c.stateMu.Lock()
 	c.quotes = make(map[string]Quote)
 	c.posCache = make(map[int64]Position)
+	c.closedCache = make(map[int64]time.Time)
 	c.orderCache = make(map[int64]Order)
 	names := make([]string, 0, len(c.subscribed))
 	for name := range c.subscribed {
@@ -823,6 +838,7 @@ func (c *Client) restoreSession(ctx context.Context) error {
 	if _, err := c.Symbols(ctx); err != nil {
 		return err
 	}
+	_ = c.initPositionBaseline(ctx)
 	if len(names) > 0 {
 		if err := c.Subscribe(ctx, names...); err != nil {
 			return err

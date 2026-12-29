@@ -292,17 +292,20 @@ func (c *Client) closePosition(ctx context.Context, ticket int64, closeVolume fl
 		// resolving a follow-up close from it overshoots the
 		// remaining volume (live-verified: retcode 10014).
 		c.stateMu.Lock()
+		closed := volume
+		if res.RawVolume > 0 {
+			closed = res.Volume
+		}
 		if cached, ok := c.posCache[ticket]; ok {
-			closed := volume
-			if res.RawVolume > 0 {
-				closed = res.Volume
-			}
-			if closeVolume > 0 && closed < cached.Volume {
+			if closeVolume > 0 && closed < cached.Volume-1e-6 {
 				cached.Volume -= closed
 				c.posCache[ticket] = cached
 			} else {
 				delete(c.posCache, ticket)
+				c.closedCache[ticket] = time.Now()
 			}
+		} else if closeVolume <= 0 || closed >= volume-1e-6 {
+			c.closedCache[ticket] = time.Now()
 		}
 		c.stateMu.Unlock()
 	}

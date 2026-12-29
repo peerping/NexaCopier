@@ -151,6 +151,7 @@ func (s *ManagedSession) refreshSnapshot(parentCtx context.Context) error {
 	}
 
 	posDTOs := make([]PositionDTO, 0, len(positions))
+	totalFloating := 0.0
 	for _, p := range positions {
 		if p.Type != mtapi.TypeBuy && p.Type != mtapi.TypeSell {
 			continue
@@ -169,6 +170,7 @@ func (s *ManagedSession) refreshSnapshot(parentCtx context.Context) error {
 			}
 		}
 		netProfit := math.Round((p.Profit+p.Swap+p.Commission)*100) / 100
+		totalFloating += netProfit
 		posDTOs = append(posDTOs, PositionDTO{
 			Ticket:       strconv.FormatInt(p.Ticket, 10),
 			Symbol:       p.Symbol,
@@ -182,9 +184,14 @@ func (s *ManagedSession) refreshSnapshot(parentCtx context.Context) error {
 		})
 	}
 
+	equity := acct.Equity
+	if len(posDTOs) > 0 && math.Abs(equity-(acct.Balance+acct.Credit)) < 0.005 && math.Abs(totalFloating) >= 0.01 {
+		equity = acct.Balance + acct.Credit + totalFloating
+	}
+
 	freeMargin := acct.FreeMargin
-	if freeMargin == 0 && (acct.Equity != 0 || acct.Balance != 0) {
-		freeMargin = acct.Equity - acct.Margin
+	if freeMargin == 0 && (equity != 0 || acct.Balance != 0) {
+		freeMargin = equity - acct.Margin
 	}
 	currency := acct.Currency
 	if currency == "" {
@@ -206,7 +213,7 @@ func (s *ManagedSession) refreshSnapshot(parentCtx context.Context) error {
 		Currency:   currency,
 		Balance:    math.Round(acct.Balance*100) / 100,
 		Credit:     math.Round(acct.Credit*100) / 100,
-		Equity:     math.Round(acct.Equity*100) / 100,
+		Equity:     math.Round(equity*100) / 100,
 		FreeMargin: math.Round(freeMargin*100) / 100,
 		OpenTrades: len(posDTOs),
 		UpdatedAt:  time.Now().Unix(),
