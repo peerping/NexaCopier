@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Sliders, Copy, Check, Shield } from 'lucide-react';
 import { CopySettingsConfig } from '../../types/cockpit';
 
@@ -18,7 +18,27 @@ export const CopySettingsModal: React.FC<CopySettingsModalProps> = ({
   const [draft, setDraft] = useState<CopySettingsConfig>(settings);
   const [copiedWebhook, setCopiedWebhook] = useState(false);
 
+  useEffect(() => {
+    if (open) {
+      setDraft(settings);
+    }
+  }, [settings, open]);
+
   if (!open) return null;
+
+  const ddEnabled = Boolean(draft.enableDailyDrawdownLimit);
+
+  const handleToggleDdLimit = (checked: boolean) => {
+    setDraft({
+      ...draft,
+      enableDailyDrawdownLimit: checked,
+      maxDailyDrawdownPct: checked
+        ? draft.maxDailyDrawdownPct > 0
+          ? draft.maxDailyDrawdownPct
+          : 4.0
+        : 0,
+    });
+  };
 
   const copyWebhook = () => {
     navigator.clipboard?.writeText('https://hooks.nexacopier.com/v1/tv/nx_live_98f2a7c4');
@@ -28,7 +48,11 @@ export const CopySettingsModal: React.FC<CopySettingsModalProps> = ({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    onSave(draft);
+    onSave({
+      ...draft,
+      enableDailyDrawdownLimit: ddEnabled,
+      maxDailyDrawdownPct: ddEnabled ? Math.max(0.5, Number(draft.maxDailyDrawdownPct) || 4.0) : 0,
+    });
     onClose();
   };
 
@@ -82,9 +106,9 @@ export const CopySettingsModal: React.FC<CopySettingsModalProps> = ({
               </label>
               <input
                 type="number"
-                step="0.1"
-                min="0.1"
-                max="20"
+                step="0.01"
+                min="0.01"
+                max="100"
                 value={draft.defaultMultiplier}
                 onChange={(e) =>
                   setDraft({ ...draft, defaultMultiplier: parseFloat(e.target.value) || 1 })
@@ -96,20 +120,63 @@ export const CopySettingsModal: React.FC<CopySettingsModalProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
-                Equity Protector Max Daily DD (%)
-              </label>
-              <input
-                type="number"
-                step="0.5"
-                min="1"
-                max="20"
-                value={draft.maxDailyDrawdownPct}
-                onChange={(e) =>
-                  setDraft({ ...draft, maxDailyDrawdownPct: parseFloat(e.target.value) || 4 })
-                }
-                className="w-full rounded-xl bg-slate-50 dark:bg-[#070A0F] border border-slate-200 dark:border-white/15 px-3.5 py-2.5 text-sm font-mono font-bold"
-              />
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label
+                  htmlFor="nexa-dd-toggle"
+                  className="cursor-pointer text-xs font-semibold text-slate-600 dark:text-slate-400"
+                >
+                  Prop-Firm Daily DD Limit (%)
+                </label>
+                <label className="cursor-pointer inline-flex items-center gap-1.5 text-[11px] font-bold">
+                  <span
+                    className={
+                      ddEnabled
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-slate-400 dark:text-slate-500'
+                    }
+                  >
+                    {ddEnabled ? 'ON' : 'OFF'}
+                  </span>
+                  <input
+                    id="nexa-dd-toggle"
+                    type="checkbox"
+                    checked={ddEnabled}
+                    onChange={(e) => handleToggleDdLimit(e.target.checked)}
+                    className="accent-emerald-500 w-4 h-4 cursor-pointer"
+                  />
+                </label>
+              </div>
+
+              {ddEnabled ? (
+                <div>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0.5"
+                    max="100"
+                    value={draft.maxDailyDrawdownPct || 4}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        enableDailyDrawdownLimit: true,
+                        maxDailyDrawdownPct: Math.min(100, Math.max(0.5, parseFloat(e.target.value) || 4)),
+                      })
+                    }
+                    className="w-full rounded-xl bg-slate-50 dark:bg-[#070A0F] border border-emerald-500/45 px-3.5 py-2.5 text-sm font-mono font-bold"
+                  />
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    Pauses new Slave entries if equity drops by {draft.maxDailyDrawdownPct || 4}% (4% recommended for 5% prop rules).
+                  </p>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleToggleDdLimit(true)}
+                  className="cursor-pointer w-full text-left rounded-xl bg-slate-50 dark:bg-[#070A0F] border border-dashed border-slate-300 dark:border-white/15 hover:border-emerald-500/45 px-3.5 py-2.5 text-xs text-slate-500 dark:text-slate-400 transition"
+                >
+                  Disabled — No Limit (Click to enable 4% Prop Guard)
+                </button>
+              )}
             </div>
 
             <div>

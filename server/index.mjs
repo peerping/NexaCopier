@@ -77,10 +77,23 @@ const DEFAULT_COPY_SETTINGS = {
   copySlTp: true,
   copyPendingOrders: true,
   reverseCopy: false,
-  maxDailyDrawdownPct: 4.0,
+  enableDailyDrawdownLimit: false,
+  maxDailyDrawdownPct: 0,
   propFirmRandomDelay: true,
   symbolSuffix: '',
 };
+
+function isSlaveBreachingDailyDd(slave, settings) {
+  const limitActive = Boolean(
+    settings?.enableDailyDrawdownLimit && Number(settings?.maxDailyDrawdownPct) > 0
+  );
+  if (!limitActive) return false;
+  const bal = Number(slave?.balance || 0);
+  const eq = Number(slave?.equity || 0);
+  if (bal <= 0 || eq >= bal) return false;
+  const ddPct = ((bal - eq) / bal) * 100;
+  return ddPct >= Number(settings.maxDailyDrawdownPct);
+}
 
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -421,6 +434,7 @@ const server = http.createServer(async (req, res) => {
             });
 
             for (const slave of activeSlaves) {
+              if (isSlaveBreachingDailyDd(slave, settings)) continue;
               const mult = Number(slave.multiplier || settings.defaultMultiplier || 1.0);
               const scaledLots = Math.max(0.01, Number((Number(pos.lots || 0.01) * mult).toFixed(2)));
               const slaveSide = settings.reverseCopy
@@ -2307,6 +2321,7 @@ server.listen(PORT, () => {
               });
 
               for (const slave of activeSlaves) {
+                if (isSlaveBreachingDailyDd(slave, settings)) continue;
                 const mult = Number(slave.multiplier || settings.defaultMultiplier || 1.0);
                 const scaledLots = Math.max(0.01, Number((Number(pos.lots || 0.01) * mult).toFixed(2)));
                 const slaveSide = settings.reverseCopy

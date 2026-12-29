@@ -75,7 +75,8 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
     copySlTp: true,
     copyPendingOrders: true,
     reverseCopy: false,
-    maxDailyDrawdownPct: 4.0,
+    enableDailyDrawdownLimit: false,
+    maxDailyDrawdownPct: 0,
     propFirmRandomDelay: true,
     symbolSuffix: '',
   });

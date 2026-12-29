@@ -68,6 +68,7 @@ export interface CopySettingsConfig {
   copySlTp: boolean;
   copyPendingOrders: boolean;
   reverseCopy: boolean;
+  enableDailyDrawdownLimit?: boolean;
   maxDailyDrawdownPct: number;
   propFirmRandomDelay: boolean;
   symbolSuffix: string;
