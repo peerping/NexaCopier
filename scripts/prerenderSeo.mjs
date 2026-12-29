@@ -7,6 +7,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { SEED_DATA } from '../server/seedData.mjs';
 
@@ -448,7 +449,23 @@ function main() {
     generatedCount++;
   }
 
-  console.log(`[NexaCopier SEO+GEO Prerender] Generated ${generatedCount} static crawlable HTML routes in dist/.`);
+  // 6. Pre-compress static text assets (.gz) for zero-CPU Nginx gzip_static serving
+  function precompressDir(dir) {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) {
+        precompressDir(full);
+      } else if (/\.(js|css|html|svg|xml|txt)$/i.test(ent.name)) {
+        const buf = fs.readFileSync(full);
+        if (buf.length > 256) {
+          fs.writeFileSync(`${full}.gz`, zlib.gzipSync(buf, { level: 9 }));
+        }
+      }
+    }
+  }
+  precompressDir(DIST_DIR);
+
+  console.log(`[NexaCopier SEO+GEO Prerender] Generated ${generatedCount} static crawlable HTML routes + .gz bundles in dist/.`);
 }
 
 main();
