@@ -282,7 +282,7 @@ function triggerGitHubDeploy() {
   };
 
   const cmd =
-    'git fetch origin main && git reset --hard origin/main && npm install --no-audit --no-fund && npm run build && (if command -v go >/dev/null 2>&1 && [ -f server/mt5-direct/main.go ]; then cd server/mt5-direct && go mod tidy && CGO_ENABLED=0 go build -ldflags="-s -w" -o /usr/local/bin/nexa-mt5-direct . && (systemctl restart nexacopier-mt5-direct || true); fi) && (systemctl restart nexacopier-api || true)';
+    'git fetch origin main && git reset --hard origin/main && npm install --no-audit --no-fund && npm run build && (if command -v go >/dev/null 2>&1 && [ -f server/mt5-direct/main.go ] && { [ ! -f /usr/local/bin/nexa-mt5-direct ] || [ server/mt5-direct/main.go -nt /usr/local/bin/nexa-mt5-direct ]; }; then cd server/mt5-direct && HOME=/root GOPATH=/root/go GOCACHE=/root/.cache/go-build go mod tidy && HOME=/root GOPATH=/root/go GOCACHE=/root/.cache/go-build CGO_ENABLED=0 go build -ldflags="-s -w" -o /usr/local/bin/nexa-mt5-direct . && (systemctl restart nexacopier-mt5-direct || true); fi) && (systemctl restart nexacopier-api || true)';
 
   exec(cmd, { cwd: ROOT_DIR, maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
     deployInProgress = false;
