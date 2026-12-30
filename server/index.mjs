@@ -154,6 +154,10 @@ function sanitizeAccountForClient(acc) {
   return safe;
 }
 
+function roundPrice5(val) {
+  return Math.round((Number(val) || 0) * 100000) / 100000;
+}
+
 function fanOutMasterOpen(db, masterAcc, pos, masterLatencyMs = 8) {
   const owner = db.users.find(
     (u) => u.email.toLowerCase() === String(masterAcc.ownerEmail || '').toLowerCase()
@@ -173,9 +177,9 @@ function fanOutMasterOpen(db, masterAcc, pos, masterLatencyMs = 8) {
     symbol: String(pos.symbol),
     amount: Number(pos.lots || 0.01),
     notionalUsd: Math.round(Number(pos.lots || 0.01) * 100000),
-    price: Number(pos.openPrice || 0),
-    sl: pos.sl ? Number(pos.sl) : null,
-    tp: pos.tp ? Number(pos.tp) : null,
+    price: roundPrice5(pos.openPrice),
+    sl: pos.sl ? roundPrice5(pos.sl) : null,
+    tp: pos.tp ? roundPrice5(pos.tp) : null,
     pnlUsd: Number(pos.profit || 0),
     latencyMs: masterLatencyMs,
     status: 'Filled',
@@ -214,9 +218,9 @@ function fanOutMasterOpen(db, masterAcc, pos, masterLatencyMs = 8) {
       symbol: mappedSymbol,
       amount: scaledLots,
       notionalUsd: Math.round(scaledLots * 100000),
-      price: Number(pos.openPrice || 0),
-      sl: settings.copySlTp && pos.sl ? Number(pos.sl) : null,
-      tp: settings.copySlTp && pos.tp ? Number(pos.tp) : null,
+      price: roundPrice5(pos.openPrice),
+      sl: settings.copySlTp && pos.sl ? roundPrice5(pos.sl) : null,
+      tp: settings.copySlTp && pos.tp ? roundPrice5(pos.tp) : null,
       pnlUsd: 0,
       latencyMs: slave.connectionMode === 'nexadirect-go' ? 12 : 16,
       status: 'Pending',
@@ -260,30 +264,7 @@ function fanOutMasterClose(db, masterAcc, oldPos) {
   );
   const settings = (owner && db.userCopySettings[owner.id]) || DEFAULT_COPY_SETTINGS;
   const activeSlaves = getLinkedSlavesForMaster(db, masterAcc);
-  const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 19);
-  const closePrice = Number(oldPos.currentPrice || oldPos.openPrice || 0);
   const closeLots = Number(oldPos.lots || 0.01);
-  const masterCloseAction = oldPos.side ? `CLOSE ${oldPos.side}` : 'CLOSE';
-
-  // Push Master CLOSE event at index 0 so closed orders show FIRST immediately!
-  db.orders.unshift({
-    id: `ord-mc-${Date.now()}-${oldPos.ticket || Math.random().toString(36).slice(2, 6)}`,
-    ownerEmail: masterAcc.ownerEmail,
-    dateTime: nowStr,
-    role: 'Master',
-    accountName: masterAcc.nickname,
-    masterAccount: masterAcc.loginId,
-    action: masterCloseAction,
-    symbol: String(oldPos.symbol || ''),
-    amount: closeLots,
-    notionalUsd: Math.round(closeLots * 100000),
-    price: closePrice,
-    sl: null,
-    tp: null,
-    pnlUsd: Number(oldPos.profit || 0),
-    latencyMs: 6,
-    status: 'Closed',
-  });
 
   for (const slave of activeSlaves) {
     const mult = Number(slave.multiplier || settings.defaultMultiplier || 1.0);
@@ -306,29 +287,6 @@ function fanOutMasterClose(db, masterAcc, oldPos) {
       settings.symbolSuffix || ''
     );
     const closeId = `cmd-close-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const ordCloseId = `ord-sc-${closeId}`;
-    const slaveCloseAction = slavePosSide ? `CLOSE ${slavePosSide}` : 'CLOSE';
-
-    // Push Slave CLOSE event at index 0 so Slave closed orders also show FIRST immediately!
-    db.orders.unshift({
-      id: ordCloseId,
-      commandId: closeId,
-      ownerEmail: masterAcc.ownerEmail,
-      dateTime: nowStr,
-      role: 'Slave',
-      accountName: slave.nickname,
-      masterAccount: masterAcc.loginId,
-      action: slaveCloseAction,
-      symbol: mappedSymbol,
-      amount: scaledCloseLots,
-      notionalUsd: Math.round(scaledCloseLots * 100000),
-      price: closePrice,
-      sl: null,
-      tp: null,
-      pnlUsd: 0,
-      latencyMs: slave.connectionMode === 'nexadirect-go' ? 12 : 16,
-      status: 'Pending',
-    });
 
     const closeCmd = {
       id: closeId,
@@ -347,7 +305,7 @@ function fanOutMasterClose(db, masterAcc, oldPos) {
       slave.connectionMode === 'direct-platform-api';
 
     if (isCloudSlave) {
-      dispatchSlaveTradeCommand(slave, closeCmd, ordCloseId);
+      dispatchSlaveTradeCommand(slave, closeCmd);
     } else {
       db.eaCommands.push({
         ...closeCmd,
@@ -358,8 +316,6 @@ function fanOutMasterClose(db, masterAcc, oldPos) {
       });
     }
   }
-
-  if (db.orders.length > 5000) db.orders = db.orders.slice(0, 5000);
 }
 
 function hashPassword(password) {
@@ -1206,10 +1162,10 @@ const server = http.createServer(async (req, res) => {
               symbol: String(p.symbol || ''),
               side: p.side === 'SELL' ? 'SELL' : 'BUY',
               lots: Number(p.lots || 0),
-              openPrice: Number(p.openPrice || 0),
-              currentPrice: Number(p.currentPrice || p.openPrice || 0),
-              sl: Number(p.sl || 0),
-              tp: Number(p.tp || 0),
+              openPrice: roundPrice5(p.openPrice),
+              currentPrice: roundPrice5(p.currentPrice || p.openPrice || 0),
+              sl: roundPrice5(p.sl),
+              tp: roundPrice5(p.tp),
               pnlUsd: Number(p.profit || 0),
               openedAt: 'Live EA',
             });
@@ -1218,9 +1174,19 @@ const server = http.createServer(async (req, res) => {
       }
 
       const orders = db.orders
-        .filter((o) => o.ownerEmail && o.ownerEmail.toLowerCase() === user.email.toLowerCase())
+        .filter(
+          (o) =>
+            o.ownerEmail &&
+            o.ownerEmail.toLowerCase() === user.email.toLowerCase() &&
+            o.status === 'Filled' &&
+            !String(o.action || '').toUpperCase().startsWith('CLOSE')
+        )
         .sort((a, b) => String(b.dateTime || '').localeCompare(String(a.dateTime || '')))
-        .slice(0, 1000);
+        .slice(0, 1000)
+        .map((o) => ({
+          ...o,
+          price: roundPrice5(o.price),
+        }));
       const copySettings = db.userCopySettings[user.id] || DEFAULT_COPY_SETTINGS;
 
       return sendJson(res, 200, {
@@ -2439,7 +2405,7 @@ function dispatchSlaveTradeCommand(slave, cmd, orderRecordId = null) {
         if (ord) {
           ord.status = res.ok ? (cmd.type === 'CLOSE' ? 'Closed' : 'Filled') : 'Failed';
           if (res.ok && Number(res.price) > 0) {
-            ord.price = Number(res.price);
+            ord.price = roundPrice5(res.price);
           }
           if (Number(res.latencyMs) > 0) {
             ord.latencyMs = Math.max(4, Math.min(250, Number(res.latencyMs)));

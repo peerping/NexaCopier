@@ -137,6 +137,10 @@ func (s *ManagedSession) ensureSubscribed(ctx context.Context, sym string) {
 	}
 }
 
+func roundPrice5(v float64) float64 {
+	return math.Round(v*100000) / 100000
+}
+
 func (s *ManagedSession) refreshSnapshot(parentCtx context.Context) error {
 	ctx, cancel := context.WithTimeout(parentCtx, 8*time.Second)
 	defer cancel()
@@ -176,10 +180,10 @@ func (s *ManagedSession) refreshSnapshot(parentCtx context.Context) error {
 			Symbol:       p.Symbol,
 			Side:         side,
 			Lots:         p.Volume,
-			OpenPrice:    p.Price,
-			CurrentPrice: currPx,
-			SL:           p.SL,
-			TP:           p.TP,
+			OpenPrice:    roundPrice5(p.Price),
+			CurrentPrice: roundPrice5(currPx),
+			SL:           roundPrice5(p.SL),
+			TP:           roundPrice5(p.TP),
 			Profit:       netProfit,
 		})
 	}
@@ -897,7 +901,7 @@ func (e *EngineServer) handleTrade(w http.ResponseWriter, r *http.Request) {
 			"symbol":    resolvedSym,
 			"order":     res.Order,
 			"deal":      res.Deal,
-			"price":     res.Price,
+			"price":     roundPrice5(res.Price),
 			"retcode":   res.Retcode,
 			"latencyMs": latency,
 		})
@@ -1026,7 +1030,7 @@ func (e *EngineServer) handleTrade(w http.ResponseWriter, r *http.Request) {
 			"ok":           true,
 			"closedCount":  closed,
 			"matchedCount": len(targets),
-			"price":        lastClosePrice,
+			"price":        roundPrice5(lastClosePrice),
 			"latencyMs":    time.Since(start).Milliseconds(),
 		})
 		return

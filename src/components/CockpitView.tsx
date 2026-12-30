@@ -59,6 +59,12 @@ interface CockpitViewProps {
 const formatMoney = (n: number) =>
   n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+const formatPrice = (n: number) => {
+  const num = Number(n || 0);
+  if (!Number.isFinite(num)) return '0';
+  return Number(num.toFixed(5)).toString();
+};
+
 export const CockpitView: React.FC<CockpitViewProps> = ({
   theme,
   onToggleTheme,
@@ -161,7 +167,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
     const totalEquity = accounts.reduce((sum, a) => sum + (Number(a.equity) || 0), 0);
     const totalBalance = accounts.reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
     const floatingPnl = totalEquity - totalBalance;
-    const copiedToday = orders.filter((o) => o.status === 'Filled' || o.status === 'Closed').length;
+    const copiedToday = orders.filter((o) => o.status === 'Filled').length;
     const openTrades = accounts.reduce((sum, a) => sum + (Number(a.openTrades) || 0), 0);
     return {
       connected,
@@ -199,11 +205,13 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
     }
   };
 
-  // Newest event first (recently closed or opened orders always appear at Row #1), up to 1,000 history items
+  // Newest Filled orders first (no Close orders), up to 1,000 history items
   const filteredOrders = useMemo(() => {
     return orders
       .filter((o) => {
         if (o.role !== ordersTab) return false;
+        if (o.status !== 'Filled') return false;
+        if (String(o.action || '').toUpperCase().startsWith('CLOSE')) return false;
         if (
           orderSearch &&
           !o.symbol.toLowerCase().includes(orderSearch.toLowerCase()) &&
@@ -1296,7 +1304,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                             </span>
                           </td>
                           <td className="py-4 px-4 font-mono">{pos.lots.toFixed(2)}</td>
-                          <td className="py-4 px-4 font-mono">{pos.openPrice}</td>
+                          <td className="py-4 px-4 font-mono">{formatPrice(pos.openPrice)}</td>
                           <td
                             className={`py-4 px-6 text-right font-mono font-bold ${
                               pos.pnlUsd >= 0 ? 'text-emerald-500' : 'text-rose-500'
@@ -1568,7 +1576,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                           <td className="py-4 px-4 font-mono font-bold">{pos.symbol}</td>
                           <td className="py-4 px-4 font-bold text-emerald-500">{pos.side}</td>
                           <td className="py-4 px-4 font-mono">{pos.lots.toFixed(2)}</td>
-                          <td className="py-4 px-4 font-mono">{pos.openPrice}</td>
+                          <td className="py-4 px-4 font-mono">{formatPrice(pos.openPrice)}</td>
                           <td
                             className={`py-4 px-6 text-right font-mono font-bold ${
                               pos.pnlUsd >= 0 ? 'text-emerald-500' : 'text-rose-500'
@@ -1758,7 +1766,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                         </td>
                         <td className="py-4 px-4 font-mono font-bold">{ord.symbol}</td>
                         <td className="py-4 px-4 font-mono">{ord.amount.toFixed(2)}</td>
-                        <td className="py-4 px-4 font-mono">{ord.price}</td>
+                        <td className="py-4 px-4 font-mono">{formatPrice(ord.price)}</td>
                         <td className="py-4 px-6 text-right">
                           <span
                             className={`px-3 py-1 rounded-full text-xs font-bold ${
