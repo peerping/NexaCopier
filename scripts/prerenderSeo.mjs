@@ -10,6 +10,10 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { SEED_DATA } from '../server/seedData.mjs';
+import {
+  renderBlogArticleStaticBody,
+  buildBlogPostJsonLd,
+} from '../server/blogSeoPublisher.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -20,7 +24,9 @@ const BASE_URL = 'https://nexacopier.com';
 const solutions = JSON.parse(
   fs.readFileSync(path.join(ROOT, 'src', 'data', 'seoSolutions.json'), 'utf8')
 );
-const blogPosts = Array.isArray(SEED_DATA.blog) ? SEED_DATA.blog : [];
+const blogPosts = (Array.isArray(SEED_DATA.blog) ? SEED_DATA.blog : []).filter(
+  (p) => p.status !== 'draft'
+);
 
 function esc(str) {
   return String(str || '')
@@ -268,8 +274,9 @@ function main() {
     process.exit(1);
   }
 
-  // Keep clean template before injecting homepage body
+  // Keep clean template before injecting homepage body (also persisted as _spa_template.html for live Blog CMS publishes!)
   const cleanTemplate = fs.readFileSync(baseIndexPath, 'utf8');
+  fs.writeFileSync(path.join(DIST_DIR, '_spa_template.html'), cleanTemplate, 'utf8');
   let generatedCount = 0;
 
   // 1. Pre-render Homepage (/)
@@ -355,7 +362,7 @@ function main() {
   });
   generatedCount++;
 
-  // 4. Pre-render all /blog/:slug Articles
+  // 4. Pre-render all Published /blog/:slug Articles
   for (const post of blogPosts) {
     const canonical = `${BASE_URL}/blog/${post.slug}`;
     const ogImage = post.bannerImage
@@ -364,43 +371,15 @@ function main() {
         : `${BASE_URL}${post.bannerImage}`
       : `${BASE_URL}/og-image.jpg?v=2`;
 
-    const ld = {
-      '@context': 'https://schema.org',
-      '@graph': [
-        {
-          '@type': 'BlogPosting',
-          headline: post.title,
-          description: post.metaDescription,
-          image: ogImage,
-          datePublished: '2026-12-15',
-          dateModified: '2026-12-28',
-          inLanguage: 'en-US',
-          author: { '@type': 'Organization', name: post.author || 'NexaCopier Team', url: `${BASE_URL}/` },
-          publisher: { '@id': `${BASE_URL}/#organization` },
-          speakable: {
-            '@type': 'SpeakableSpecification',
-            cssSelector: ['.geo-direct-answer', 'article h1', 'article h2'],
-          },
-          mainEntityOfPage: canonical,
-        },
-        {
-          '@type': 'BreadcrumbList',
-          itemListElement: [
-            { '@type': 'ListItem', position: 1, name: 'Home', item: `${BASE_URL}/` },
-            { '@type': 'ListItem', position: 2, name: 'Blog', item: `${BASE_URL}/blog` },
-            { '@type': 'ListItem', position: 3, name: post.title, item: canonical },
-          ],
-        },
-      ],
-    };
+    const ld = buildBlogPostJsonLd(post, '2026-12-28');
 
     writeBothVariants(cleanTemplate, `/blog/${post.slug}`, {
-      title: `${post.title} | NexaCopier Blog`,
+      title: post.seoTitle || `${post.title} | NexaCopier Blog`,
       description: post.metaDescription,
       canonical,
       ogImage,
       extraJsonLd: ld,
-      bodyHtml: renderBlogArticleBodyHtml(post),
+      bodyHtml: renderBlogArticleStaticBody(post),
     });
     generatedCount++;
   }

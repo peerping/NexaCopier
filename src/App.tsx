@@ -230,12 +230,12 @@ export function App() {
     setCurrentPath(normalizedPath);
 
     if (normalizedPath === '/' && hashPart) {
-      setTimeout(() => {
+      const scrollToTarget = () => {
         const el = document.getElementById(hashPart);
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth' });
-        }
-      }, 80);
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+      };
+      setTimeout(scrollToTarget, 80);
+      setTimeout(scrollToTarget, 360);
     } else {
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
@@ -350,7 +350,7 @@ export function App() {
       const post = liveBlogPosts?.find((p) => p.slug === blogSlugMatch) || null;
       canonical = `${baseUrl}/blog/${blogSlugMatch}`;
       if (post) {
-        title = `${post.title} | NexaCopier Blog`;
+        title = post.seoTitle || `${post.title} | NexaCopier Blog`;
         desc = post.metaDescription;
         if (post.bannerImage) {
           ogImage = post.bannerImage.startsWith('http')

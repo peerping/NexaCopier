@@ -1,19 +1,67 @@
+export interface BlogTable {
+  caption?: string;
+  columns: string[];
+  rows: string[][];
+}
+
+export interface BlogSubsection {
+  heading: string;
+  paragraphs: string[];
+}
+
+export interface BlogSection {
+  heading: string;
+  paragraphs: string[];
+  table?: BlogTable;
+  subsections?: BlogSubsection[];
+}
+
+export interface BlogCockpitPreview {
+  caption: string;
+  masterLabel: string;
+  tradeBadge: string;
+  slaves: {
+    name: string;
+    rule: string;
+    result: string;
+  }[];
+}
+
+export interface BlogFaqItem {
+  q: string;
+  a: string;
+}
+
+export interface BlogCtaConfig {
+  heading: string;
+  subtext: string;
+  primaryLabel: string;
+  primaryHref: string;
+  secondaryLabel?: string;
+  secondaryHref?: string;
+}
+
 export interface BlogPost {
   slug: string;
+  status?: 'published' | 'draft';
+  priority?: number;
   tag: string;
   title: string;
+  seoTitle?: string;
   metaDescription: string;
+  focusKeyword?: string;
+  secondaryKeywords?: string[];
   bannerImage?: string;
   bannerAlt?: string;
   readTime: string;
   date: string;
   author: string;
   excerpt: string;
-  sections: {
-    heading: string;
-    paragraphs: string[];
-  }[];
+  cockpitPreview?: BlogCockpitPreview;
+  sections: BlogSection[];
   takeaways: string[];
+  faqs?: BlogFaqItem[];
+  cta?: BlogCtaConfig;
 }
 
 export const BLOG_POSTS: BlogPost[] = [

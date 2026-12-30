@@ -58,6 +58,11 @@ import {
   sendInquiryReplyEmail,
   sendNewInquiryAlertEmail,
 } from './mailer.mjs';
+import {
+  ensureSeoDraftsSeeded,
+  rebuildPublishedBlogSeoArtifacts,
+  pingIndexNowForBlogSlug,
+} from './blogSeoPublisher.mjs';
 
 // In-memory store for 6-digit Forgot Password codes (15-min TTL)
 const passwordResetStore = new Map();
@@ -405,7 +410,7 @@ function readRawBody(req) {
     let raw = '';
     req.on('data', (chunk) => {
       raw += chunk;
-      if (raw.length > 2_000_000) {
+      if (raw.length > 8_000_000) {
         reject(new Error('Payload too large'));
       }
     });
@@ -1914,10 +1919,13 @@ const server = http.createServer(async (req, res) => {
         smtpPass: _hiddenSmtp,
         ...publicSettings
       } = db.settings || {};
+      const publishedBlog = (Array.isArray(db.blog) ? db.blog : []).filter(
+        (p) => p.status !== 'draft'
+      );
       const payloadObj = {
         settings: publicSettings,
         pricing: db.pricing,
-        ...(isLite ? {} : { blog: db.blog }),
+        ...(isLite ? {} : { blog: publishedBlog }),
         pricingFaqs: db.pricingFaqs,
         generalFaqs: db.generalFaqs,
       };
@@ -2214,20 +2222,64 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 400, { ok: false, error: 'Invalid pricing array' });
       }
 
+      if (pathname === '/api/admin/blog/upload-banner' && method === 'POST') {
+        const body = await readBody(req);
+        const dataUrl = String(body.dataUrl || '');
+        const match = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/i);
+        if (!match) {
+          return sendJson(res, 400, {
+            ok: false,
+            error: 'Please upload a valid PNG, JPG, or WebP banner image.',
+          });
+        }
+        const ext = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase();
+        const buf = Buffer.from(match[2], 'base64');
+        if (buf.length > 5 * 1024 * 1024) {
+          return sendJson(res, 400, { ok: false, error: 'Banner image must be under 5 MB.' });
+        }
+        const safeBase = slugify(body.name || 'blog-banner').slice(0, 42);
+        const fileName = `${safeBase}-${Date.now().toString().slice(-6)}.${ext}`;
+        const pubBlogDir = path.join(ROOT_DIR, 'public', 'blog');
+        const distBlogDir = path.join(ROOT_DIR, 'dist', 'blog');
+        fs.mkdirSync(pubBlogDir, { recursive: true });
+        fs.writeFileSync(path.join(pubBlogDir, fileName), buf);
+        if (fs.existsSync(path.join(ROOT_DIR, 'dist'))) {
+          fs.mkdirSync(distBlogDir, { recursive: true });
+          fs.writeFileSync(path.join(distBlogDir, fileName), buf);
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          bannerUrl: `/blog/${fileName}`,
+          message: 'Custom blog banner uploaded!',
+        });
+      }
+
       if (pathname === '/api/admin/blog' && method === 'POST') {
         const body = await readBody(req);
         const slug = slugify(body.slug || body.title);
+        const status = body.status === 'draft' ? 'draft' : 'published';
+        const formattedDate =
+          status === 'draft'
+            ? 'Draft • Ready to Publish'
+            : new Date().toLocaleDateString('en-US', {
+                month: 'long',
+                day: 'numeric',
+                year: 'numeric',
+              });
         const post = {
           slug,
+          status,
           tag: String(body.tag || 'Guides'),
           title: String(body.title || 'Untitled Guide'),
+          seoTitle: body.seoTitle ? String(body.seoTitle).trim() : undefined,
           metaDescription: String(body.metaDescription || body.excerpt || ''),
-          readTime: String(body.readTime || '4 min read'),
-          date: new Date().toLocaleDateString('en-US', {
-            month: 'long',
-            day: 'numeric',
-            year: 'numeric',
-          }),
+          focusKeyword: body.focusKeyword ? String(body.focusKeyword).trim() : undefined,
+          bannerImage: body.bannerImage
+            ? String(body.bannerImage).trim()
+            : '/blog/best-mt5-trade-copier-2027.webp',
+          bannerAlt: String(body.bannerAlt || body.title || 'NexaCopier Guide'),
+          readTime: String(body.readTime || '5 min read'),
+          date: formattedDate,
           author: String(body.author || 'NexaCopier Team'),
           excerpt: String(body.excerpt || ''),
           sections: Array.isArray(body.sections)
@@ -2244,16 +2296,99 @@ const server = http.createServer(async (req, res) => {
           takeaways: Array.isArray(body.takeaways)
             ? body.takeaways
             : ['100% Cloud-hosted zero-VPS trade copying.'],
+          faqs: Array.isArray(body.faqs) ? body.faqs : [],
         };
         db.blog = [post, ...db.blog.filter((p) => p.slug !== slug)];
         saveDb(db);
+        rebuildPublishedBlogSeoArtifacts(db.blog);
+        if (status === 'published') {
+          pingIndexNowForBlogSlug(post.slug);
+        }
         return sendJson(res, 201, { ok: true, post });
+      }
+
+      if (pathname.startsWith('/api/admin/blog/') && method === 'PATCH') {
+        const currentSlug = decodeURIComponent(pathname.replace('/api/admin/blog/', ''));
+        const idx = db.blog.findIndex((p) => p.slug === currentSlug);
+        if (idx === -1) {
+          return sendJson(res, 404, { ok: false, error: 'Blog post not found.' });
+        }
+        const body = await readBody(req);
+        const existing = db.blog[idx];
+        const prevStatus = existing.status || 'published';
+        const nextStatus =
+          body.status === 'draft'
+            ? 'draft'
+            : body.status === 'published'
+            ? 'published'
+            : prevStatus;
+        const nextSlug = body.newSlug ? slugify(body.newSlug) : existing.slug;
+
+        let nextDate = body.date !== undefined ? String(body.date) : existing.date;
+        if (prevStatus === 'draft' && nextStatus === 'published') {
+          nextDate = new Date().toLocaleDateString('en-US', {
+            month: 'long',
+            day: 'numeric',
+            year: 'numeric',
+          });
+        } else if (nextStatus === 'draft' && !String(nextDate || '').includes('Draft')) {
+          nextDate = 'Draft • Ready to Publish';
+        }
+
+        const updatedPost = {
+          ...existing,
+          slug: nextSlug,
+          status: nextStatus,
+          title: body.title !== undefined ? String(body.title).trim() : existing.title,
+          seoTitle:
+            body.seoTitle !== undefined
+              ? String(body.seoTitle).trim() || undefined
+              : existing.seoTitle,
+          tag: body.tag !== undefined ? String(body.tag).trim() : existing.tag,
+          readTime: body.readTime !== undefined ? String(body.readTime).trim() : existing.readTime,
+          date: nextDate,
+          author: body.author !== undefined ? String(body.author).trim() : existing.author,
+          metaDescription:
+            body.metaDescription !== undefined
+              ? String(body.metaDescription).trim()
+              : existing.metaDescription,
+          focusKeyword:
+            body.focusKeyword !== undefined
+              ? String(body.focusKeyword).trim() || undefined
+              : existing.focusKeyword,
+          bannerImage:
+            body.bannerImage !== undefined
+              ? String(body.bannerImage).trim()
+              : existing.bannerImage,
+          bannerAlt:
+            body.bannerAlt !== undefined ? String(body.bannerAlt).trim() : existing.bannerAlt,
+          excerpt: body.excerpt !== undefined ? String(body.excerpt).trim() : existing.excerpt,
+          takeaways: Array.isArray(body.takeaways) ? body.takeaways : existing.takeaways,
+          sections: Array.isArray(body.sections) ? body.sections : existing.sections,
+          faqs: Array.isArray(body.faqs) ? body.faqs : existing.faqs,
+        };
+
+        // If transitioning draft -> published, move it to the top (#1 newest) of the blog feed!
+        if (prevStatus === 'draft' && nextStatus === 'published') {
+          db.blog.splice(idx, 1);
+          db.blog.unshift(updatedPost);
+        } else {
+          db.blog[idx] = updatedPost;
+        }
+
+        saveDb(db);
+        rebuildPublishedBlogSeoArtifacts(db.blog);
+        if (prevStatus === 'draft' && nextStatus === 'published') {
+          pingIndexNowForBlogSlug(updatedPost.slug);
+        }
+        return sendJson(res, 200, { ok: true, post: updatedPost });
       }
 
       if (pathname.startsWith('/api/admin/blog/') && method === 'DELETE') {
         const slug = decodeURIComponent(pathname.replace('/api/admin/blog/', ''));
         db.blog = db.blog.filter((p) => p.slug !== slug);
         saveDb(db);
+        rebuildPublishedBlogSeoArtifacts(db.blog);
         return sendJson(res, 200, { ok: true });
       }
 
@@ -2662,6 +2797,15 @@ let lastAutoReconcileAt = 0;
 
 server.listen(PORT, () => {
   console.log(`[NexaCopier Backend] REST API listening on http://localhost:${PORT}`);
+
+  // Ensure the 5 Priority SEO Draft Blog Posts are seeded into SQLite & rebuild published SEO artifacts
+  try {
+    const bootDb = loadDb();
+    ensureSeoDraftsSeeded(bootDb, saveDb);
+    rebuildPublishedBlogSeoArtifacts(bootDb.blog);
+  } catch (err) {
+    console.warn('[NexaCopier Blog Boot] Seed check warning:', err?.message || err);
+  }
 
   // Initial reconciliation 3s after boot, then every 5 minutes
   setTimeout(() => reconcileVpsNodes(), 3000);

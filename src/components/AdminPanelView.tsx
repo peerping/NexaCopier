@@ -27,9 +27,47 @@ import {
   Mail,
   ShieldCheck,
   KeyRound,
+  Image as ImageIcon,
+  Upload,
+  Eye,
+  Pencil,
+  Send,
+  X,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { BlogPost } from '../data/blogPosts';
+
+const PRESET_BLOG_BANNERS: { label: string; url: string }[] = [
+  { label: 'MT5 Master Hub 2027 (Obsidian & Emerald)', url: '/blog/best-mt5-trade-copier-2027.webp' },
+  { label: 'MT4 ↔ MT5 Cross-Broker Cloud Bridge', url: '/blog/copy-trades-between-brokers-mt4-mt5.webp' },
+  { label: 'Risk Shield & Proportional Lot Scaling', url: '/blog/multi-account-copier-risk-management.webp' },
+  { label: 'MT4/MT5 Diagnostic & Error Recovery', url: '/blog/mt4-mt5-trade-copier-troubleshooting.webp' },
+  { label: 'Multi-Account Executive Cockpit Matrix', url: '/blog/best-forex-trade-copier-multiple-accounts.webp' },
+  { label: 'Multi-Screen Forex Trading Desk', url: '/blog/what-is-a-forex-trade-copier.webp' },
+  { label: 'Equinix Cloud Server Racks', url: '/blog/cloud-trade-copier-mt4-mt5.webp' },
+  { label: 'Prop Firm Candlestick Chart', url: '/blog/prop-firm-multi-account-copier.webp' },
+  { label: 'Cross-Broker Multi-Asset Terminal', url: '/blog/mt4-to-mt5-cross-broker-guide.webp' },
+];
+
+function estimatePostWordCount(post: BlogPost): number {
+  const chunks: string[] = [post.title, post.excerpt, ...(post.takeaways || [])];
+  for (const s of post.sections || []) {
+    chunks.push(s.heading, ...(s.paragraphs || []));
+    if (s.table) {
+      chunks.push(s.table.caption || '', ...s.table.columns, ...s.table.rows.flat());
+    }
+    for (const sub of s.subsections || []) {
+      chunks.push(sub.heading, ...(sub.paragraphs || []));
+    }
+  }
+  for (const f of post.faqs || []) {
+    chunks.push(f.q, f.a);
+  }
+  if (post.cta) {
+    chunks.push(post.cta.heading, post.cta.subtext);
+  }
+  return chunks.join(' ').trim().split(/\s+/).filter(Boolean).length;
+}
 
 export interface AdminPlan {
   id: string;
@@ -230,15 +268,38 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const [userCustomLimit, setUserCustomLimit] = useState<string>('');
   const [userResetPassword, setUserResetPassword] = useState<string>('');
 
-  // Editable Pricing, Blog, FAQs, Settings
+  // Editable Pricing, Blog (with Drafts, 1-click Publish & Banner Picker/Uploader), FAQs, Settings
   const [pricingDraft, setPricingDraft] = useState<AdminPlan[]>([]);
+  const [blogFilter, setBlogFilter] = useState<'all' | 'draft' | 'published'>('all');
   const [newPost, setNewPost] = useState({
     title: '',
+    seoTitle: '',
     tag: 'Guides',
-    readTime: '5 min read',
+    readTime: '6 min read',
+    focusKeyword: '',
+    metaDescription: '',
+    bannerImage: '/blog/best-mt5-trade-copier-2027.webp',
+    bannerAlt: '',
+    status: 'draft' as 'draft' | 'published',
     excerpt: '',
     content: '',
   });
+  const [editingBlogSlug, setEditingBlogSlug] = useState<string | null>(null);
+  const [editBlogForm, setEditBlogForm] = useState<{
+    title: string;
+    seoTitle: string;
+    newSlug: string;
+    tag: string;
+    readTime: string;
+    focusKeyword: string;
+    metaDescription: string;
+    bannerImage: string;
+    bannerAlt: string;
+    excerpt: string;
+    status: 'draft' | 'published';
+  } | null>(null);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
+  const [savingBlogEdit, setSavingBlogEdit] = useState(false);
   const [pricingFaqsDraft, setPricingFaqsDraft] = useState<FaqItem[]>([]);
   const [generalFaqsDraft, setGeneralFaqsDraft] = useState<FaqItem[]>([]);
   const [settingsDraft, setSettingsDraft] = useState<SiteSettings | null>(null);
@@ -411,10 +472,127 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       method: 'POST',
       body: JSON.stringify(newPost),
     });
-    setNewPost({ title: '', tag: 'Guides', readTime: '5 min read', excerpt: '', content: '' });
+    const wasDraft = newPost.status === 'draft';
+    setNewPost({
+      title: '',
+      seoTitle: '',
+      tag: 'Guides',
+      readTime: '6 min read',
+      focusKeyword: '',
+      metaDescription: '',
+      bannerImage: '/blog/best-mt5-trade-copier-2027.webp',
+      bannerAlt: '',
+      status: 'draft',
+      excerpt: '',
+      content: '',
+    });
     await loadOverview();
     onContentChanged();
-    notify(`Published at /blog/${res.post?.slug || ''}`);
+    notify(
+      wasDraft
+        ? `Saved draft: "${res.post?.title || ''}"`
+        : `Published live at /blog/${res.post?.slug || ''}`
+    );
+  };
+
+  const openEditBlogModal = (post: BlogPost) => {
+    setEditingBlogSlug(post.slug);
+    setEditBlogForm({
+      title: post.title || '',
+      seoTitle: post.seoTitle || '',
+      newSlug: post.slug || '',
+      tag: post.tag || 'Guides',
+      readTime: post.readTime || '8 min read',
+      focusKeyword: post.focusKeyword || '',
+      metaDescription: post.metaDescription || '',
+      bannerImage: post.bannerImage || '/blog/best-mt5-trade-copier-2027.webp',
+      bannerAlt: post.bannerAlt || post.title || '',
+      excerpt: post.excerpt || '',
+      status: post.status === 'draft' ? 'draft' : 'published',
+    });
+  };
+
+  const handleSaveBlogEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingBlogSlug || !editBlogForm) return;
+    setSavingBlogEdit(true);
+    try {
+      const res = await apiFetch(`/api/admin/blog/${encodeURIComponent(editingBlogSlug)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(editBlogForm),
+      });
+      if (!res?.ok) {
+        notify(res?.error || 'Could not update blog post.');
+        return;
+      }
+      setEditingBlogSlug(null);
+      setEditBlogForm(null);
+      await loadOverview();
+      onContentChanged();
+      notify(
+        editBlogForm.status === 'published'
+          ? `Saved & Live at /blog/${res.post?.slug || editingBlogSlug}!`
+          : 'Draft updated (including banner & SEO metadata)!'
+      );
+    } finally {
+      setSavingBlogEdit(false);
+    }
+  };
+
+  const handleToggleBlogStatus = async (post: BlogPost) => {
+    const nextStatus = post.status === 'draft' ? 'published' : 'draft';
+    const res = await apiFetch(`/api/admin/blog/${encodeURIComponent(post.slug)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: nextStatus }),
+    });
+    if (!res?.ok) {
+      notify(res?.error || 'Failed to update post status');
+      return;
+    }
+    await loadOverview();
+    onContentChanged();
+    notify(
+      nextStatus === 'published'
+        ? `Published LIVE at /blog/${post.slug} + Sitemap & IndexNow updated!`
+        : `Moved "${post.title}" back to Drafts`
+    );
+  };
+
+  const handleBannerFileUpload = async (
+    file: File | undefined,
+    target: 'edit' | 'new'
+  ) => {
+    if (!file) return;
+    setUploadingBanner(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('File read error'));
+        reader.readAsDataURL(file);
+      });
+      const res = await apiFetch('/api/admin/blog/upload-banner', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: file.name.replace(/\.[^.]+$/, ''),
+          dataUrl,
+        }),
+      });
+      if (!res?.ok || !res.bannerUrl) {
+        notify(res?.error || 'Banner upload failed');
+        return;
+      }
+      if (target === 'edit' && editBlogForm) {
+        setEditBlogForm({ ...editBlogForm, bannerImage: res.bannerUrl });
+      } else {
+        setNewPost({ ...newPost, bannerImage: res.bannerUrl });
+      }
+      notify('Custom blog banner uploaded & applied!');
+    } catch {
+      notify('Could not upload banner image.');
+    } finally {
+      setUploadingBanner(false);
+    }
   };
 
   const handleDeletePost = async (slug: string) => {
@@ -1827,93 +2005,603 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           {/* ===============================================================
               BLOG CMS
              =============================================================== */}
-          {activeTab === 'blog' && data && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <form
-                onSubmit={handlePublishPost}
-                className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#0C1017] border border-slate-200/70 dark:border-white/8 p-6 shadow-sm space-y-3.5 h-fit"
-              >
-                <h2 className="text-base font-bold">Publish SEO Blog Post</h2>
-                <input
-                  type="text"
-                  required
-                  placeholder="Article Title"
-                  value={newPost.title}
-                  onChange={(e) => setNewPost({ ...newPost, title: e.target.value })}
-                  className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-3.5 py-2.5 text-sm"
-                />
-                <div className="grid grid-cols-2 gap-3">
-                  <input
-                    type="text"
-                    value={newPost.tag}
-                    onChange={(e) => setNewPost({ ...newPost, tag: e.target.value })}
-                    className="rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-3 py-2 text-xs"
-                  />
-                  <input
-                    type="text"
-                    value={newPost.readTime}
-                    onChange={(e) => setNewPost({ ...newPost, readTime: e.target.value })}
-                    className="rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-3 py-2 text-xs"
-                  />
-                </div>
-                <textarea
-                  rows={2}
-                  required
-                  placeholder="SEO Excerpt..."
-                  value={newPost.excerpt}
-                  onChange={(e) => setNewPost({ ...newPost, excerpt: e.target.value })}
-                  className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-3 py-2 text-xs"
-                />
-                <textarea
-                  rows={5}
-                  required
-                  placeholder="Article content..."
-                  value={newPost.content}
-                  onChange={(e) => setNewPost({ ...newPost, content: e.target.value })}
-                  className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-3 py-2 text-xs"
-                />
-                <button
-                  type="submit"
-                  className="cursor-pointer w-full py-2.5 rounded-xl bg-gradient-to-r from-[#0D9488] via-[#10B981] to-[#059669] text-white font-bold text-xs"
-                >
-                  Publish to /blog
-                </button>
-              </form>
+          {activeTab === 'blog' && data && (() => {
+            const allPosts = data.blog || [];
+            const draftCount = allPosts.filter((p) => p.status === 'draft').length;
+            const publishedCount = allPosts.filter((p) => p.status !== 'draft').length;
+            const visiblePosts = allPosts.filter((p) => {
+              if (blogFilter === 'draft') return p.status === 'draft';
+              if (blogFilter === 'published') return p.status !== 'draft';
+              return true;
+            });
 
-              <div className="lg:col-span-7 space-y-3">
-                {data.blog.map((post) => (
-                  <div
-                    key={post.slug}
-                    className="rounded-2xl bg-white dark:bg-[#0C1017] border border-slate-200/70 dark:border-white/8 p-5 shadow-sm flex items-start justify-between gap-4"
+            return (
+              <div className="space-y-6">
+                {/* Top Summary & Filter Bar */}
+                <div className="rounded-2xl bg-white dark:bg-[#0C1017] border border-slate-200/70 dark:border-white/8 p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h1 className="text-lg font-extrabold">SEO Blog CMS &amp; Daily Draft Queue</h1>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Drafts stay private until you click <strong>Publish Now</strong>. Publishing automatically updates <code>/blog</code>, <code>sitemap.xml</code>, Schema.org FAQ JSON-LD, and pings IndexNow.
+                    </p>
+                  </div>
+                  <div className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 dark:bg-[#080D0F] p-1">
+                    {(
+                      [
+                        { id: 'all', label: `All (${allPosts.length})` },
+                        { id: 'draft', label: `Drafts (${draftCount})` },
+                        { id: 'published', label: `Published (${publishedCount})` },
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setBlogFilter(tab.id)}
+                        className={`cursor-pointer px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                          blogFilter === tab.id
+                            ? 'bg-emerald-500 text-slate-950 shadow-xs'
+                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                  {/* Left: Create New Draft or Immediate Post */}
+                  <form
+                    onSubmit={handlePublishPost}
+                    className="lg:col-span-4 rounded-2xl bg-white dark:bg-[#0C1017] border border-slate-200/70 dark:border-white/8 p-5 shadow-sm space-y-3.5"
                   >
-                    <div>
-                      <div className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                        {post.tag} • /blog/{post.slug}
-                      </div>
-                      <h3 className="font-bold text-sm mt-1">{post.title}</h3>
-                      <p className="text-xs text-slate-500 mt-1 line-clamp-2">{post.excerpt}</p>
+                    <h2 className="text-sm font-extrabold">Create New Blog Article</h2>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Article H1 Title"
+                      value={newPost.title}
+                      onChange={(e) => setNewPost({ ...newPost, title: e.target.value })}
+                      className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-3.5 py-2 text-xs font-semibold"
+                    />
+                    <input
+                      type="text"
+                      placeholder="SEO Title Tag (Optional)"
+                      value={newPost.seoTitle}
+                      onChange={(e) => setNewPost({ ...newPost, seoTitle: e.target.value })}
+                      className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-3.5 py-2 text-xs"
+                    />
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <input
+                        type="text"
+                        placeholder="Category Tag"
+                        value={newPost.tag}
+                        onChange={(e) => setNewPost({ ...newPost, tag: e.target.value })}
+                        className="rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-3 py-2 text-xs"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Read Time"
+                        value={newPost.readTime}
+                        onChange={(e) => setNewPost({ ...newPost, readTime: e.target.value })}
+                        className="rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-3 py-2 text-xs"
+                      />
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <input
+                      type="text"
+                      placeholder="Primary Focus Keyword (e.g. MT5 trade copier)"
+                      value={newPost.focusKeyword}
+                      onChange={(e) => setNewPost({ ...newPost, focusKeyword: e.target.value })}
+                      className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-3.5 py-2 text-xs"
+                    />
+
+                    {/* Banner Selector & Upload for New Post */}
+                    <div className="space-y-2 rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 p-3">
+                      <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
+                        <span className="inline-flex items-center gap-1">
+                          <ImageIcon className="w-3.5 h-3.5 text-emerald-500" />
+                          Banner Image
+                        </span>
+                        <label className="cursor-pointer inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 hover:underline">
+                          <Upload className="w-3 h-3" />
+                          <span>{uploadingBanner ? 'Uploading...' : 'Upload File'}</span>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            className="hidden"
+                            onChange={(e) => handleBannerFileUpload(e.target.files?.[0], 'new')}
+                          />
+                        </label>
+                      </div>
+                      {newPost.bannerImage && (
+                        <img
+                          src={newPost.bannerImage}
+                          alt="Banner preview"
+                          className="w-full aspect-[16/9] object-cover rounded-lg border border-white/10"
+                        />
+                      )}
+                      <select
+                        value={
+                          PRESET_BLOG_BANNERS.some((b) => b.url === newPost.bannerImage)
+                            ? newPost.bannerImage
+                            : ''
+                        }
+                        onChange={(e) => {
+                          if (e.target.value) setNewPost({ ...newPost, bannerImage: e.target.value });
+                        }}
+                        className="w-full rounded-lg bg-white dark:bg-[#0C1017] border border-slate-200 dark:border-white/10 px-2.5 py-1.5 text-xs"
+                      >
+                        <option value="">Choose Website Theme Banner...</option>
+                        {PRESET_BLOG_BANNERS.map((b) => (
+                          <option key={b.url} value={b.url}>
+                            {b.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <textarea
+                      rows={2}
+                      required
+                      placeholder="SEO Meta Description & Intro Excerpt..."
+                      value={newPost.excerpt}
+                      onChange={(e) =>
+                        setNewPost({
+                          ...newPost,
+                          excerpt: e.target.value,
+                          metaDescription: newPost.metaDescription || e.target.value.slice(0, 160),
+                        })
+                      }
+                      className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-3 py-2 text-xs"
+                    />
+                    <textarea
+                      rows={5}
+                      required
+                      placeholder="Article paragraphs (separate with blank lines)..."
+                      value={newPost.content}
+                      onChange={(e) => setNewPost({ ...newPost, content: e.target.value })}
+                      className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 px-3 py-2 text-xs"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
-                        onClick={() => onNavigatePath(`/blog/${post.slug}`)}
-                        className="cursor-pointer px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-white/8 text-xs font-semibold hover:text-emerald-500"
+                        onClick={() => setNewPost({ ...newPost, status: 'draft' })}
+                        className={`cursor-pointer py-2 rounded-xl border text-xs font-bold ${
+                          newPost.status === 'draft'
+                            ? 'bg-amber-500/15 border-amber-500 text-amber-700 dark:text-amber-300'
+                            : 'border-slate-200 dark:border-white/10 text-slate-500'
+                        }`}
                       >
-                        View
+                        Save as Draft
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleDeletePost(post.slug)}
-                        className="cursor-pointer p-1.5 text-slate-400 hover:text-rose-500"
+                        onClick={() => setNewPost({ ...newPost, status: 'published' })}
+                        className={`cursor-pointer py-2 rounded-xl border text-xs font-bold ${
+                          newPost.status === 'published'
+                            ? 'bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300'
+                            : 'border-slate-200 dark:border-white/10 text-slate-500'
+                        }`}
                       >
-                        <Trash2 className="w-4 h-4" />
+                        Publish Live
                       </button>
+                    </div>
+                    <button
+                      type="submit"
+                      className="cursor-pointer w-full py-2.5 rounded-xl bg-gradient-to-r from-[#0D9488] via-[#10B981] to-[#059669] text-white font-bold text-xs shadow-sm"
+                    >
+                      {newPost.status === 'draft' ? 'Save Draft Article' : 'Publish Live to /blog'}
+                    </button>
+                  </form>
+
+                  {/* Right: Drafts & Published Posts Queue */}
+                  <div className="lg:col-span-8 space-y-3.5">
+                    {visiblePosts.map((post) => {
+                      const isDraft = post.status === 'draft';
+                      const wordCount = estimatePostWordCount(post);
+                      return (
+                        <div
+                          key={post.slug}
+                          className={`rounded-2xl bg-white dark:bg-[#0C1017] border p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row items-start gap-4 transition ${
+                            isDraft
+                              ? 'border-amber-500/35 bg-amber-500/[0.02]'
+                              : 'border-slate-200/70 dark:border-white/8'
+                          }`}
+                        >
+                          {/* 16:9 Banner Thumbnail (Click to Change Banner) */}
+                          <button
+                            type="button"
+                            onClick={() => openEditBlogModal(post)}
+                            title="Click to change blog banner or edit SEO metadata"
+                            className="cursor-pointer group relative w-full sm:w-44 aspect-[16/9] rounded-xl overflow-hidden bg-slate-900 border border-slate-200 dark:border-white/12 shrink-0"
+                          >
+                            {post.bannerImage ? (
+                              <img
+                                src={post.bannerImage}
+                                alt={post.bannerAlt || post.title}
+                                className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center text-xs text-slate-400">
+                                No Banner
+                              </div>
+                            )}
+                            <span className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition flex items-center justify-center gap-1 text-[11px] font-bold text-white">
+                              <ImageIcon className="w-3.5 h-3.5 text-emerald-400" />
+                              <span>Change Banner</span>
+                            </span>
+                          </button>
+
+                          {/* Post Metadata & Actions */}
+                          <div className="flex-1 min-w-0 w-full">
+                            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                              {isDraft ? (
+                                <span className="px-2.5 py-0.5 rounded-full font-extrabold bg-amber-500/18 text-amber-700 dark:text-amber-300 border border-amber-500/35">
+                                  DRAFT{post.priority ? ` • PRIORITY #${post.priority}` : ''}
+                                </span>
+                              ) : (
+                                <span className="px-2.5 py-0.5 rounded-full font-extrabold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                                  PUBLISHED
+                                </span>
+                              )}
+                              <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                                {post.tag}
+                              </span>
+                              <span className="text-slate-400 font-mono">
+                                ~{wordCount.toLocaleString()} words
+                              </span>
+                              {post.focusKeyword && (
+                                <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/6 text-slate-600 dark:text-slate-300 font-mono">
+                                  KW: {post.focusKeyword}
+                                </span>
+                              )}
+                            </div>
+
+                            <h3 className="font-extrabold text-sm sm:text-base mt-1.5 leading-snug">
+                              {post.title}
+                            </h3>
+                            <div className="text-[11px] font-mono text-slate-400 mt-0.5 truncate">
+                              /blog/{post.slug} • {post.date}
+                            </div>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 line-clamp-2">
+                              {post.metaDescription || post.excerpt}
+                            </p>
+
+                            <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                              {isDraft ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleBlogStatus(post)}
+                                  className="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#34D399] to-[#10B981] text-slate-950 font-extrabold text-xs shadow-xs hover:opacity-95 transition"
+                                >
+                                  <Send className="w-3.5 h-3.5" />
+                                  <span>Publish Now</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleBlogStatus(post)}
+                                  className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/12 border border-amber-500/30 text-amber-700 dark:text-amber-300 font-bold text-xs hover:bg-amber-500/20 transition"
+                                >
+                                  <span>Move to Draft</span>
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => openEditBlogModal(post)}
+                                className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-white/8 hover:bg-emerald-500/15 hover:text-emerald-600 dark:hover:text-emerald-300 text-xs font-bold transition"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                                <span>Change Banner / Edit SEO</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => onNavigatePath(`/blog/${post.slug}`)}
+                                className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-white/8 hover:text-emerald-500 text-xs font-semibold transition"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>{isDraft ? 'Preview Draft' : 'View Live'}</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleDeletePost(post.slug)}
+                                className="cursor-pointer ml-auto p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition"
+                                title="Delete article"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Modal: Change Blog Banner (Gallery + File Upload + URL) & Edit SEO Metadata */}
+                {editingBlogSlug && editBlogForm && (
+                  <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+                    <div className="relative w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#0C1017] border border-slate-200 dark:border-white/15 p-5 sm:p-7 shadow-2xl text-slate-900 dark:text-white">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingBlogSlug(null);
+                          setEditBlogForm(null);
+                        }}
+                        className="cursor-pointer absolute top-4 right-4 p-2 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+
+                      <h2 className="text-lg font-extrabold pr-8">
+                        Change Banner &amp; Edit SEO Post
+                      </h2>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Pick a NexaCopier obsidian-and-emerald banner below, upload your own image, or customize SEO titles &amp; status.
+                      </p>
+
+                      <form onSubmit={handleSaveBlogEdit} className="mt-5 space-y-4">
+                        {/* Current Banner Preview + Upload Button */}
+                        <div className="rounded-2xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/10 p-4 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                              1. Blog Post Banner (16:9 Website Theme)
+                            </span>
+                            <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs shadow-xs hover:opacity-95">
+                              <Upload className="w-3.5 h-3.5" />
+                              <span>
+                                {uploadingBanner ? 'Uploading...' : 'Upload Custom Banner'}
+                              </span>
+                              <input
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp"
+                                className="hidden"
+                                onChange={(e) =>
+                                  handleBannerFileUpload(e.target.files?.[0], 'edit')
+                                }
+                              />
+                            </label>
+                          </div>
+
+                          {editBlogForm.bannerImage && (
+                            <div className="aspect-[16/9] w-full max-h-52 overflow-hidden rounded-xl bg-slate-900 border border-white/10">
+                              <img
+                                src={editBlogForm.bannerImage}
+                                alt={editBlogForm.bannerAlt || editBlogForm.title}
+                                className="w-full h-full object-cover"
+                              />
+                            </div>
+                          )}
+
+                          {/* 1-Click Visual Theme Banner Gallery */}
+                          <div>
+                            <div className="text-[11px] font-bold text-slate-500 mb-2">
+                              Or click any NexaCopier theme banner to switch instantly:
+                            </div>
+                            <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                              {PRESET_BLOG_BANNERS.map((b) => {
+                                const selected = editBlogForm.bannerImage === b.url;
+                                return (
+                                  <button
+                                    key={b.url}
+                                    type="button"
+                                    onClick={() =>
+                                      setEditBlogForm({ ...editBlogForm, bannerImage: b.url })
+                                    }
+                                    title={b.label}
+                                    className={`cursor-pointer rounded-lg overflow-hidden border-2 aspect-[16/9] transition ${
+                                      selected
+                                        ? 'border-emerald-500 ring-2 ring-emerald-500/40'
+                                        : 'border-transparent opacity-75 hover:opacity-100'
+                                    }`}
+                                  >
+                                    <img
+                                      src={b.url}
+                                      alt={b.label}
+                                      className="w-full h-full object-cover"
+                                    />
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                                Banner Image Path / URL
+                              </label>
+                              <input
+                                type="text"
+                                value={editBlogForm.bannerImage}
+                                onChange={(e) =>
+                                  setEditBlogForm({ ...editBlogForm, bannerImage: e.target.value })
+                                }
+                                className="w-full rounded-xl bg-white dark:bg-[#0C1017] border border-slate-200 dark:border-white/12 px-3 py-2 text-xs font-mono"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                                Banner Image SEO Alt Text
+                              </label>
+                              <input
+                                type="text"
+                                value={editBlogForm.bannerAlt}
+                                onChange={(e) =>
+                                  setEditBlogForm({ ...editBlogForm, bannerAlt: e.target.value })
+                                }
+                                className="w-full rounded-xl bg-white dark:bg-[#0C1017] border border-slate-200 dark:border-white/12 px-3 py-2 text-xs"
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* SEO & Content Fields */}
+                        <div className="space-y-3">
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                              Article H1 Title
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={editBlogForm.title}
+                              onChange={(e) =>
+                                setEditBlogForm({ ...editBlogForm, title: e.target.value })
+                              }
+                              className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/12 px-3.5 py-2 text-xs font-bold"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                                SEO Title Tag (&lt;title&gt;)
+                              </label>
+                              <input
+                                type="text"
+                                value={editBlogForm.seoTitle}
+                                onChange={(e) =>
+                                  setEditBlogForm({ ...editBlogForm, seoTitle: e.target.value })
+                                }
+                                className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/12 px-3 py-2 text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                                URL Slug (/blog/...)
+                              </label>
+                              <input
+                                type="text"
+                                required
+                                value={editBlogForm.newSlug}
+                                onChange={(e) =>
+                                  setEditBlogForm({ ...editBlogForm, newSlug: e.target.value })
+                                }
+                                className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/12 px-3 py-2 text-xs font-mono"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-3 gap-3">
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                                Primary Keyword
+                              </label>
+                              <input
+                                type="text"
+                                value={editBlogForm.focusKeyword}
+                                onChange={(e) =>
+                                  setEditBlogForm({
+                                    ...editBlogForm,
+                                    focusKeyword: e.target.value,
+                                  })
+                                }
+                                className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/12 px-3 py-2 text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                                Category Tag
+                              </label>
+                              <input
+                                type="text"
+                                value={editBlogForm.tag}
+                                onChange={(e) =>
+                                  setEditBlogForm({ ...editBlogForm, tag: e.target.value })
+                                }
+                                className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/12 px-3 py-2 text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                                Status
+                              </label>
+                              <select
+                                value={editBlogForm.status}
+                                onChange={(e) =>
+                                  setEditBlogForm({
+                                    ...editBlogForm,
+                                    status:
+                                      e.target.value === 'draft' ? 'draft' : 'published',
+                                  })
+                                }
+                                className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/12 px-3 py-2 text-xs font-bold"
+                              >
+                                <option value="draft">Draft (Private)</option>
+                                <option value="published">Published (Live)</option>
+                              </select>
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                              Meta Description (150–160 chars)
+                            </label>
+                            <textarea
+                              rows={2}
+                              value={editBlogForm.metaDescription}
+                              onChange={(e) =>
+                                setEditBlogForm({
+                                  ...editBlogForm,
+                                  metaDescription: e.target.value,
+                                })
+                              }
+                              className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/12 px-3 py-2 text-xs"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                              Lead Excerpt / GEO Direct-Answer Summary
+                            </label>
+                            <textarea
+                              rows={3}
+                              value={editBlogForm.excerpt}
+                              onChange={(e) =>
+                                setEditBlogForm({ ...editBlogForm, excerpt: e.target.value })
+                              }
+                              className="w-full rounded-xl bg-slate-50 dark:bg-[#080D0F] border border-slate-200 dark:border-white/12 px-3 py-2 text-xs"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2.5 pt-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingBlogSlug(null);
+                              setEditBlogForm(null);
+                            }}
+                            className="cursor-pointer px-4 py-2.5 rounded-xl border border-slate-300 dark:border-white/15 text-xs font-bold"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={savingBlogEdit}
+                            className="cursor-pointer inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#34D399] to-[#10B981] text-slate-950 font-extrabold text-xs shadow-sm"
+                          >
+                            <Save className="w-3.5 h-3.5" />
+                            <span>
+                              {savingBlogEdit
+                                ? 'Saving...'
+                                : editBlogForm.status === 'published'
+                                ? 'Save & Publish Live'
+                                : 'Save Draft Changes'}
+                            </span>
+                          </button>
+                        </div>
+                      </form>
                     </div>
                   </div>
-                ))}
+                )}
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* ===============================================================
               INQUIRIES INBOX (WITH EMAIL REPLY & FULL REPLY HISTORY)
