@@ -980,6 +980,7 @@ func (e *EngineServer) handleTrade(w http.ResponseWriter, r *http.Request) {
 		}
 
 		closed := 0
+		lastClosePrice := 0.0
 		lastCloseErr := ""
 		for _, p := range targets {
 			// Closing a BUY sells at Bid (wantSell=true); closing a SELL buys at Ask (wantSell=false)
@@ -992,6 +993,9 @@ func (e *EngineServer) handleTrade(w http.ResponseWriter, r *http.Request) {
 			closeRes, closeErr := sess.client.ClosePosition(ctx, p.Ticket, ref, mtapi.TradeOptions{Deviation: 50})
 			if closeErr == nil && isTradeSuccess(closeRes.Retcode) {
 				closed++
+				if closeRes.Price > 0 {
+					lastClosePrice = closeRes.Price
+				}
 				log.Printf("[NexaDirect-Go] CLOSE FILLED account=%s login=%s sym=%s ticket=%d price=%.5f\n",
 					sess.accountID, sess.loginID, p.Symbol, p.Ticket, closeRes.Price)
 			} else {
@@ -1022,6 +1026,7 @@ func (e *EngineServer) handleTrade(w http.ResponseWriter, r *http.Request) {
 			"ok":           true,
 			"closedCount":  closed,
 			"matchedCount": len(targets),
+			"price":        lastClosePrice,
 			"latencyMs":    time.Since(start).Milliseconds(),
 		})
 		return

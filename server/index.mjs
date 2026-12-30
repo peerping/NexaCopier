@@ -251,7 +251,7 @@ function fanOutMasterOpen(db, masterAcc, pos, masterLatencyMs = 8) {
     }
   }
 
-  if (db.orders.length > 1000) db.orders = db.orders.slice(0, 1000);
+  if (db.orders.length > 5000) db.orders = db.orders.slice(0, 5000);
 }
 
 function fanOutMasterClose(db, masterAcc, oldPos) {
@@ -260,12 +260,36 @@ function fanOutMasterClose(db, masterAcc, oldPos) {
   );
   const settings = (owner && db.userCopySettings[owner.id]) || DEFAULT_COPY_SETTINGS;
   const activeSlaves = getLinkedSlavesForMaster(db, masterAcc);
+  const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 19);
+  const closePrice = Number(oldPos.currentPrice || oldPos.openPrice || 0);
+  const closeLots = Number(oldPos.lots || 0.01);
+  const masterCloseAction = oldPos.side ? `CLOSE ${oldPos.side}` : 'CLOSE';
+
+  // Push Master CLOSE event at index 0 so closed orders show FIRST immediately!
+  db.orders.unshift({
+    id: `ord-mc-${Date.now()}-${oldPos.ticket || Math.random().toString(36).slice(2, 6)}`,
+    ownerEmail: masterAcc.ownerEmail,
+    dateTime: nowStr,
+    role: 'Master',
+    accountName: masterAcc.nickname,
+    masterAccount: masterAcc.loginId,
+    action: masterCloseAction,
+    symbol: String(oldPos.symbol || ''),
+    amount: closeLots,
+    notionalUsd: Math.round(closeLots * 100000),
+    price: closePrice,
+    sl: null,
+    tp: null,
+    pnlUsd: Number(oldPos.profit || 0),
+    latencyMs: 6,
+    status: 'Closed',
+  });
 
   for (const slave of activeSlaves) {
     const mult = Number(slave.multiplier || settings.defaultMultiplier || 1.0);
     const scaledCloseLots = Math.max(
       0.01,
-      Number((Number(oldPos.lots || 0.01) * mult).toFixed(2))
+      Number((closeLots * mult).toFixed(2))
     );
     const slavePosSide = oldPos.side
       ? settings.reverseCopy
@@ -282,6 +306,30 @@ function fanOutMasterClose(db, masterAcc, oldPos) {
       settings.symbolSuffix || ''
     );
     const closeId = `cmd-close-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const ordCloseId = `ord-sc-${closeId}`;
+    const slaveCloseAction = slavePosSide ? `CLOSE ${slavePosSide}` : 'CLOSE';
+
+    // Push Slave CLOSE event at index 0 so Slave closed orders also show FIRST immediately!
+    db.orders.unshift({
+      id: ordCloseId,
+      commandId: closeId,
+      ownerEmail: masterAcc.ownerEmail,
+      dateTime: nowStr,
+      role: 'Slave',
+      accountName: slave.nickname,
+      masterAccount: masterAcc.loginId,
+      action: slaveCloseAction,
+      symbol: mappedSymbol,
+      amount: scaledCloseLots,
+      notionalUsd: Math.round(scaledCloseLots * 100000),
+      price: closePrice,
+      sl: null,
+      tp: null,
+      pnlUsd: 0,
+      latencyMs: slave.connectionMode === 'nexadirect-go' ? 12 : 16,
+      status: 'Pending',
+    });
+
     const closeCmd = {
       id: closeId,
       type: 'CLOSE',
@@ -299,7 +347,7 @@ function fanOutMasterClose(db, masterAcc, oldPos) {
       slave.connectionMode === 'direct-platform-api';
 
     if (isCloudSlave) {
-      dispatchSlaveTradeCommand(slave, closeCmd);
+      dispatchSlaveTradeCommand(slave, closeCmd, ordCloseId);
     } else {
       db.eaCommands.push({
         ...closeCmd,
@@ -310,6 +358,8 @@ function fanOutMasterClose(db, masterAcc, oldPos) {
       });
     }
   }
+
+  if (db.orders.length > 5000) db.orders = db.orders.slice(0, 5000);
 }
 
 function hashPassword(password) {
@@ -699,7 +749,7 @@ const server = http.createServer(async (req, res) => {
 
       acc.livePositions = incomingPositions;
       // Trim orders log to last 200 entries
-      if (db.orders.length > 1000) db.orders = db.orders.slice(0, 1000);
+      if (db.orders.length > 5000) db.orders = db.orders.slice(0, 5000);
 
       // Collect pending commands if this is a Slave EA
       const commands =
@@ -734,7 +784,7 @@ const server = http.createServer(async (req, res) => {
       }
       const ord = db.orders.find((o) => o.commandId === commandId);
       if (ord) {
-        ord.status = body.ok ? 'Filled' : 'Failed';
+        ord.status = body.ok ? (cmd?.type === 'CLOSE' ? 'Closed' : 'Filled') : 'Failed';
       }
       saveDb(db);
       return sendJson(res, 200, { ok: true });
@@ -1167,9 +1217,10 @@ const server = http.createServer(async (req, res) => {
         }
       }
 
-      const orders = db.orders.filter(
-        (o) => o.ownerEmail && o.ownerEmail.toLowerCase() === user.email.toLowerCase()
-      );
+      const orders = db.orders
+        .filter((o) => o.ownerEmail && o.ownerEmail.toLowerCase() === user.email.toLowerCase())
+        .sort((a, b) => String(b.dateTime || '').localeCompare(String(a.dateTime || '')))
+        .slice(0, 1000);
       const copySettings = db.userCopySettings[user.id] || DEFAULT_COPY_SETTINGS;
 
       return sendJson(res, 200, {
@@ -2386,7 +2437,7 @@ function dispatchSlaveTradeCommand(slave, cmd, orderRecordId = null) {
         const freshDb = loadDb();
         const ord = freshDb.orders.find((o) => o.id === orderRecordId);
         if (ord) {
-          ord.status = res.ok ? 'Filled' : 'Failed';
+          ord.status = res.ok ? (cmd.type === 'CLOSE' ? 'Closed' : 'Filled') : 'Failed';
           if (res.ok && Number(res.price) > 0) {
             ord.price = Number(res.price);
           }
@@ -2419,7 +2470,7 @@ function dispatchSlaveTradeCommand(slave, cmd, orderRecordId = null) {
         const freshDb = loadDb();
         const ord = freshDb.orders.find((o) => o.id === orderRecordId);
         if (ord) {
-          ord.status = res.ok ? 'Filled' : 'Failed';
+          ord.status = res.ok ? (cmd.type === 'CLOSE' ? 'Closed' : 'Filled') : 'Failed';
           if (Number(res.latencyMs) > 0) {
             ord.latencyMs = Math.max(6, Math.min(350, Number(res.latencyMs)));
           }
@@ -2448,7 +2499,7 @@ function dispatchSlaveTradeCommand(slave, cmd, orderRecordId = null) {
     const freshDb = loadDb();
     const ord = freshDb.orders.find((o) => o.id === orderRecordId);
     if (ord) {
-      ord.status = 'Filled';
+      ord.status = cmd.type === 'CLOSE' ? 'Closed' : 'Filled';
       saveDbDebounced(freshDb, 2000);
     }
   }

@@ -33,7 +33,7 @@ export interface CopiedOrder {
   role: 'Master' | 'Slave';
   accountName: string;
   masterAccount: string;
-  action: 'BUY' | 'SELL';
+  action: string;
   symbol: string;
   amount: number;
   notionalUsd: number;
@@ -42,7 +42,7 @@ export interface CopiedOrder {
   tp: number | null;
   pnlUsd: number;
   latencyMs: number;
-  status: 'Filled' | 'Pending' | 'Failed';
+  status: 'Filled' | 'Closed' | 'Pending' | 'Failed' | string;
 }
 
 export interface PositionRow {

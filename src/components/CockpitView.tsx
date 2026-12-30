@@ -21,6 +21,7 @@ import {
   Trash2,
   TrendingUp,
   Clock,
+  Calendar,
   Sparkles,
   Search,
   ShieldCheck,
@@ -99,9 +100,12 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  // Tabs, Search & Pagination
+  // Tabs, Search, Date Filter & Pagination (1,000 Order History)
   const [ordersTab, setOrdersTab] = useState<'Master' | 'Slave'>('Master');
   const [orderSearch, setOrderSearch] = useState('');
+  const [orderDatePreset, setOrderDatePreset] = useState<'all' | 'today' | 'yesterday' | '7d' | '30d' | 'custom'>('all');
+  const [orderDateFrom, setOrderDateFrom] = useState('');
+  const [orderDateTo, setOrderDateTo] = useState('');
   const [ordersPageSize, setOrdersPageSize] = useState<number>(10);
   const [ordersPage, setOrdersPage] = useState<number>(1);
   const [mastersTab, setMastersTab] = useState<'accounts' | 'open'>('accounts');
@@ -157,7 +161,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
     const totalEquity = accounts.reduce((sum, a) => sum + (Number(a.equity) || 0), 0);
     const totalBalance = accounts.reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
     const floatingPnl = totalEquity - totalBalance;
-    const copiedToday = orders.filter((o) => o.status === 'Filled').length;
+    const copiedToday = orders.filter((o) => o.status === 'Filled' || o.status === 'Closed').length;
     const openTrades = accounts.reduce((sum, a) => sum + (Number(a.openTrades) || 0), 0);
     return {
       connected,
@@ -170,19 +174,52 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
     };
   }, [accounts, orders]);
 
+  const applyOrderDatePreset = (preset: 'all' | 'today' | 'yesterday' | '7d' | '30d') => {
+    setOrderDatePreset(preset);
+    const now = new Date();
+    const fmt = (d: Date) => d.toISOString().slice(0, 10);
+    if (preset === 'all') {
+      setOrderDateFrom('');
+      setOrderDateTo('');
+    } else if (preset === 'today') {
+      const t = fmt(now);
+      setOrderDateFrom(t);
+      setOrderDateTo(t);
+    } else if (preset === 'yesterday') {
+      const y = new Date(now.getTime() - 86400000);
+      const ys = fmt(y);
+      setOrderDateFrom(ys);
+      setOrderDateTo(ys);
+    } else if (preset === '7d') {
+      setOrderDateFrom(fmt(new Date(now.getTime() - 6 * 86400000)));
+      setOrderDateTo(fmt(now));
+    } else if (preset === '30d') {
+      setOrderDateFrom(fmt(new Date(now.getTime() - 29 * 86400000)));
+      setOrderDateTo(fmt(now));
+    }
+  };
+
+  // Newest event first (recently closed or opened orders always appear at Row #1), up to 1,000 history items
   const filteredOrders = useMemo(() => {
-    return orders.filter((o) => {
-      if (o.role !== ordersTab) return false;
-      if (
-        orderSearch &&
-        !o.symbol.toLowerCase().includes(orderSearch.toLowerCase()) &&
-        !o.accountName.toLowerCase().includes(orderSearch.toLowerCase())
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [orders, ordersTab, orderSearch]);
+    return orders
+      .filter((o) => {
+        if (o.role !== ordersTab) return false;
+        if (
+          orderSearch &&
+          !o.symbol.toLowerCase().includes(orderSearch.toLowerCase()) &&
+          !o.accountName.toLowerCase().includes(orderSearch.toLowerCase()) &&
+          !o.action.toLowerCase().includes(orderSearch.toLowerCase())
+        ) {
+          return false;
+        }
+        const dayStr = String(o.dateTime || '').slice(0, 10);
+        if (orderDateFrom && dayStr && dayStr < orderDateFrom) return false;
+        if (orderDateTo && dayStr && dayStr > orderDateTo) return false;
+        return true;
+      })
+      .sort((a, b) => String(b.dateTime || '').localeCompare(String(a.dateTime || '')))
+      .slice(0, 1000);
+  }, [orders, ordersTab, orderSearch, orderDateFrom, orderDateTo]);
 
   const masterOrdersCount = useMemo(
     () => orders.filter((o) => o.role === 'Master').length,
@@ -195,7 +232,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
 
   useEffect(() => {
     setOrdersPage(1);
-  }, [ordersTab, orderSearch, ordersPageSize]);
+  }, [ordersTab, orderSearch, ordersPageSize, orderDateFrom, orderDateTo]);
 
   const totalOrderPages = Math.max(1, Math.ceil(filteredOrders.length / ordersPageSize));
   const safeOrdersPage = Math.min(ordersPage, totalOrderPages);
@@ -1610,7 +1647,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                     aria-label="Orders per page"
                     className="cursor-pointer bg-transparent font-mono font-bold text-slate-900 dark:text-white focus:outline-none"
                   >
-                    {[10, 20, 50, 100].map((sz) => (
+                    {[10, 20, 50, 100, 1000].map((sz) => (
                       <option key={sz} value={sz} className="bg-white dark:bg-[#0D131A]">
                         {sz}
                       </option>
@@ -1625,7 +1662,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                     value={orderSearch}
                     onChange={(e) => setOrderSearch(e.target.value)}
                     placeholder="Filter symbol..."
-                    className="pl-9 pr-3.5 py-2 rounded-xl bg-slate-50 dark:bg-[#080C10] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 w-full sm:w-48"
+                    className="pl-9 pr-3.5 py-2 rounded-xl bg-slate-50 dark:bg-[#080C10] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 w-full sm:w-44"
                   />
                 </div>
                 <button
@@ -1641,6 +1678,76 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                   <Download className="w-4 h-4" />
                   <span>Export CSV</span>
                 </button>
+              </div>
+            </div>
+
+            {/* Date Filter Bar (Presets: All / Today / Yesterday / 7D / 30D + From & To Date Pickers) */}
+            <div className="px-4 sm:px-6 py-3 border-b border-slate-100 dark:border-white/6 bg-slate-50/40 dark:bg-white/[0.01] flex flex-wrap items-center justify-between gap-2.5 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 font-bold text-slate-500 dark:text-slate-400 mr-1">
+                  <Calendar className="w-3.5 h-3.5 text-emerald-500" />
+                  <span>Date:</span>
+                </span>
+                {(
+                  [
+                    { id: 'all', label: 'All (1,000)' },
+                    { id: 'today', label: 'Today' },
+                    { id: 'yesterday', label: 'Yesterday' },
+                    { id: '7d', label: 'Last 7D' },
+                    { id: '30d', label: 'Last 30D' },
+                  ] as const
+                ).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => applyOrderDatePreset(p.id)}
+                    className={`cursor-pointer px-2.5 py-1 rounded-lg font-bold border transition ${
+                      orderDatePreset === p.id
+                        ? 'bg-emerald-500 border-emerald-500 text-slate-950'
+                        : 'bg-white dark:bg-[#080C10] border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:border-emerald-500/40'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1.5 rounded-xl bg-white dark:bg-[#080C10] border border-slate-200 dark:border-white/10 px-2.5 py-1">
+                  <span className="text-slate-400 font-semibold">From</span>
+                  <input
+                    type="date"
+                    value={orderDateFrom}
+                    onChange={(e) => {
+                      setOrderDatePreset('custom');
+                      setOrderDateFrom(e.target.value);
+                    }}
+                    aria-label="Filter orders from date"
+                    className="bg-transparent font-mono text-xs text-slate-900 dark:text-white focus:outline-none"
+                  />
+                </div>
+                <div className="inline-flex items-center gap-1.5 rounded-xl bg-white dark:bg-[#080C10] border border-slate-200 dark:border-white/10 px-2.5 py-1">
+                  <span className="text-slate-400 font-semibold">To</span>
+                  <input
+                    type="date"
+                    value={orderDateTo}
+                    onChange={(e) => {
+                      setOrderDatePreset('custom');
+                      setOrderDateTo(e.target.value);
+                    }}
+                    aria-label="Filter orders to date"
+                    className="bg-transparent font-mono text-xs text-slate-900 dark:text-white focus:outline-none"
+                  />
+                </div>
+                {(orderDateFrom || orderDateTo) && (
+                  <button
+                    type="button"
+                    onClick={() => applyOrderDatePreset('all')}
+                    className="cursor-pointer px-2.5 py-1 rounded-lg bg-rose-500/12 text-rose-600 dark:text-rose-400 font-bold hover:bg-rose-500/20 transition"
+                  >
+                    Reset
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1673,10 +1780,12 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                         <td className="py-4 px-4 font-semibold whitespace-nowrap">
                           {ord.accountName}
                         </td>
-                        <td className="py-4 px-4">
+                        <td className="py-4 px-4 whitespace-nowrap">
                           <span
                             className={`px-2.5 py-0.5 rounded-lg text-xs font-bold ${
-                              ord.action === 'BUY'
+                              ord.action.startsWith('CLOSE')
+                                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25'
+                                : ord.action === 'BUY'
                                 ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                                 : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
                             }`}
@@ -1694,6 +1803,8 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                                 ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
                                 : ord.status === 'Pending'
                                 ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
+                                : ord.status === 'Closed'
+                                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
                                 : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                             }`}
                           >
@@ -1725,7 +1836,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                   </span>
 
                   <div className="inline-flex items-center gap-1 rounded-lg bg-white dark:bg-[#080C10] border border-slate-200 dark:border-white/10 p-0.5">
-                    {[10, 20, 50, 100].map((sz) => (
+                    {[10, 20, 50, 100, 1000].map((sz) => (
                       <button
                         key={sz}
                         type="button"
