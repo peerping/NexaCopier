@@ -97,6 +97,16 @@ try {
       valueJson TEXT NOT NULL
     );
   `);
+  try {
+    sqliteDb.exec("ALTER TABLE accounts ADD COLUMN masterIdsJson TEXT DEFAULT '[]';");
+  } catch {
+    // Column already exists
+  }
+  try {
+    sqliteDb.exec("ALTER TABLE accounts ADD COLUMN platformMetaJson TEXT DEFAULT '{}';");
+  } catch {
+    // Column already exists
+  }
   engineMode = 'sqlite';
 } catch (err) {
   console.warn('[NexaCopier DB] node:sqlite unavailable, falling back to JSON store:', err?.message);
@@ -161,16 +171,32 @@ function readDbFromDisk() {
     .all()
     .map((a) => {
       let livePositions = [];
+      let masterIds = [];
+      let platformMeta = {};
       try {
         livePositions = JSON.parse(a.livePositionsJson || '[]');
       } catch {
         livePositions = [];
       }
-      const { livePositionsJson, ...rest } = a;
+      try {
+        masterIds = JSON.parse(a.masterIdsJson || '[]');
+        if (!Array.isArray(masterIds)) masterIds = [];
+      } catch {
+        masterIds = [];
+      }
+      try {
+        platformMeta = JSON.parse(a.platformMetaJson || '{}');
+        if (!platformMeta || typeof platformMeta !== 'object') platformMeta = {};
+      } catch {
+        platformMeta = {};
+      }
+      const { livePositionsJson, masterIdsJson, platformMetaJson, ...rest } = a;
       return {
         ...rest,
         enabled: Boolean(a.enabled),
         livePositions,
+        masterIds,
+        platformMeta,
       };
     });
 
@@ -236,9 +262,10 @@ function writeDbToDisk(db) {
         id, ownerEmail, nickname, role, platform, brokerServer, loginId,
         eaToken, encryptedPassword, currency, balance, credit, equity,
         freeMargin, openTrades, livePositionsJson, template, multiplier,
-        masterId, plan, enabled, status, latencyMs, connectionMode,
-        metaApiAccountId, metaApiRegion, lastHeartbeatAt, lastSyncNote, createdAt
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        masterId, masterIdsJson, platformMetaJson, plan, enabled, status,
+        latencyMs, connectionMode, metaApiAccountId, metaApiRegion,
+        lastHeartbeatAt, lastSyncNote, createdAt
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const a of [...(db.accounts || [])].reverse()) {
       insAcc.run(
@@ -261,6 +288,8 @@ function writeDbToDisk(db) {
         a.template || null,
         a.multiplier !== undefined ? Number(a.multiplier) : null,
         a.masterId || null,
+        JSON.stringify(Array.isArray(a.masterIds) ? a.masterIds : []),
+        JSON.stringify(a.platformMeta && typeof a.platformMeta === 'object' ? a.platformMeta : {}),
         a.plan || null,
         a.enabled ? 1 : 0,
         String(a.status || 'Connecting'),

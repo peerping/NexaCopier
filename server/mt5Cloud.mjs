@@ -72,20 +72,18 @@ export async function connectMtAccountCloud({
       !platform.toLowerCase().includes('mt5'))
   ) {
     return {
-      mode: 'cloud-sandbox',
-      connected: true,
-      pending: false,
+      mode: 'ea-bridge',
+      connected: false,
+      pending: true,
       metaApiAccountId: null,
       metaApiRegion: null,
       metaApiTxId: null,
-      balance: role === 'Master' ? 100000 : 50000,
-      equity: role === 'Master' ? 100000 : 50000,
-      freeMargin: role === 'Master' ? 96000 : 48000,
+      balance: 0,
+      equity: 0,
+      freeMargin: 0,
       currency: 'USD',
-      latencyMs: 9 + Math.floor(Math.random() * 5),
-      note: token
-        ? 'Connected via NexaCopier Cloud Connector'
-        : 'Connected in Cloud Sandbox (Add MetaApi Token in /admin → Settings for live MT4/MT5 broker bridge)',
+      latencyMs: 10,
+      note: 'Waiting for live Bridge connection — attach NexaCopier Bridge with your AccountToken to sync real balance & trades.',
     };
   }
 

@@ -40,6 +40,12 @@ import {
   executeDirectMt5Trade,
 } from './directMt5Client.mjs';
 import {
+  connectMultiPlatformAccount,
+  pollDirectPlatformAccount,
+  executeDirectPlatformTrade,
+  normalizeCrossPlatformSymbol,
+} from './multiPlatformEngine.mjs';
+import {
   PLAN_CATALOG,
   resolvePayPalConfig,
   createPayPalOrder,
@@ -93,6 +99,217 @@ function isSlaveBreachingDailyDd(slave, settings) {
   if (bal <= 0 || eq >= bal) return false;
   const ddPct = ((bal - eq) / bal) * 100;
   return ddPct >= Number(settings.maxDailyDrawdownPct);
+}
+
+/**
+ * Flexible Master -> Slave matching:
+ * Supports "All Active Masters" (masterId === 'ALL' or empty), single masterId, or multi-select masterIds[].
+ */
+function isSlaveLinkedToMaster(slave, masterId) {
+  if (!slave || slave.role !== 'Slave' || !slave.enabled) return false;
+  if (slave.masterId === 'ALL') return true;
+  if (Array.isArray(slave.masterIds) && slave.masterIds.length > 0) {
+    if (slave.masterIds.includes('ALL')) return true;
+    return slave.masterIds.includes(masterId);
+  }
+  if (slave.masterId) {
+    return slave.masterId === masterId;
+  }
+  return true;
+}
+
+function getLinkedSlavesForMaster(db, masterAcc) {
+  return db.accounts.filter(
+    (s) =>
+      s.role === 'Slave' &&
+      s.enabled &&
+      String(s.ownerEmail || '').toLowerCase() === String(masterAcc.ownerEmail || '').toLowerCase() &&
+      isSlaveLinkedToMaster(s, masterAcc.id)
+  );
+}
+
+function normalizeSlaveMasterBinding(body, fallbackMasterId = 'ALL', fallbackMasterIds = []) {
+  const rawMasterIds = Array.isArray(body?.masterIds)
+    ? body.masterIds.map((x) => String(x).trim()).filter(Boolean)
+    : null;
+
+  if (body?.masterId === 'ALL' || (rawMasterIds && (rawMasterIds.length === 0 || rawMasterIds.includes('ALL')))) {
+    return { masterId: 'ALL', masterIds: [] };
+  }
+  if (rawMasterIds && rawMasterIds.length > 0) {
+    return { masterId: rawMasterIds[0], masterIds: rawMasterIds };
+  }
+  if (typeof body?.masterId === 'string' && body.masterId.trim()) {
+    const id = body.masterId.trim();
+    return { masterId: id, masterIds: id === 'ALL' ? [] : [id] };
+  }
+  return {
+    masterId: fallbackMasterId || 'ALL',
+    masterIds: Array.isArray(fallbackMasterIds) ? fallbackMasterIds : [],
+  };
+}
+
+function sanitizeAccountForClient(acc) {
+  const { encryptedPassword, platformMeta, ...safe } = acc;
+  return safe;
+}
+
+function fanOutMasterOpen(db, masterAcc, pos, masterLatencyMs = 8) {
+  const owner = db.users.find(
+    (u) => u.email.toLowerCase() === String(masterAcc.ownerEmail || '').toLowerCase()
+  );
+  const settings = (owner && db.userCopySettings[owner.id]) || DEFAULT_COPY_SETTINGS;
+  const activeSlaves = getLinkedSlavesForMaster(db, masterAcc);
+  const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 19);
+
+  db.orders.unshift({
+    id: `ord-m-${Date.now()}-${pos.ticket}`,
+    ownerEmail: masterAcc.ownerEmail,
+    dateTime: nowStr,
+    role: 'Master',
+    accountName: masterAcc.nickname,
+    masterAccount: masterAcc.loginId,
+    action: pos.side === 'SELL' ? 'SELL' : 'BUY',
+    symbol: String(pos.symbol),
+    amount: Number(pos.lots || 0.01),
+    notionalUsd: Math.round(Number(pos.lots || 0.01) * 100000),
+    price: Number(pos.openPrice || 0),
+    sl: pos.sl ? Number(pos.sl) : null,
+    tp: pos.tp ? Number(pos.tp) : null,
+    pnlUsd: Number(pos.profit || 0),
+    latencyMs: masterLatencyMs,
+    status: 'Filled',
+  });
+
+  for (const slave of activeSlaves) {
+    if (isSlaveBreachingDailyDd(slave, settings)) continue;
+    const mult = Number(slave.multiplier || settings.defaultMultiplier || 1.0);
+    const scaledLots = Math.max(0.01, Number((Number(pos.lots || 0.01) * mult).toFixed(2)));
+    const slaveSide = settings.reverseCopy
+      ? pos.side === 'SELL'
+        ? 'BUY'
+        : 'SELL'
+      : pos.side === 'SELL'
+      ? 'SELL'
+      : 'BUY';
+    const mappedSymbol = normalizeCrossPlatformSymbol(
+      pos.symbol,
+      slave.platform,
+      settings.symbolSuffix || ''
+    );
+    const cmdId = `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const slVal = settings.copySlTp ? Number(pos.sl || 0) : 0;
+    const tpVal = settings.copySlTp ? Number(pos.tp || 0) : 0;
+    const ordId = `ord-s-${cmdId}`;
+
+    db.orders.unshift({
+      id: ordId,
+      commandId: cmdId,
+      ownerEmail: masterAcc.ownerEmail,
+      dateTime: nowStr,
+      role: 'Slave',
+      accountName: slave.nickname,
+      masterAccount: masterAcc.loginId,
+      action: slaveSide,
+      symbol: mappedSymbol,
+      amount: scaledLots,
+      notionalUsd: Math.round(scaledLots * 100000),
+      price: Number(pos.openPrice || 0),
+      sl: settings.copySlTp && pos.sl ? Number(pos.sl) : null,
+      tp: settings.copySlTp && pos.tp ? Number(pos.tp) : null,
+      pnlUsd: 0,
+      latencyMs: slave.connectionMode === 'nexadirect-go' ? 12 : 16,
+      status: 'Pending',
+    });
+
+    const cmd = {
+      id: cmdId,
+      type: 'OPEN',
+      symbol: mappedSymbol,
+      side: slaveSide,
+      lots: scaledLots,
+      sl: slVal,
+      tp: tpVal,
+      masterTicket: String(pos.ticket || ''),
+    };
+
+    const isCloudSlave =
+      slave.connectionMode === 'nexadirect-go' ||
+      slave.connectionMode === 'nexacloud-vps' ||
+      slave.connectionMode === 'direct-platform-api';
+
+    if (isCloudSlave) {
+      dispatchSlaveTradeCommand(slave, cmd, ordId);
+    } else {
+      db.eaCommands.push({
+        ...cmd,
+        slaveAccountId: slave.id,
+        ownerEmail: masterAcc.ownerEmail,
+        status: 'PENDING',
+        createdAt: new Date().toISOString(),
+      });
+    }
+  }
+
+  if (db.orders.length > 200) db.orders = db.orders.slice(0, 200);
+}
+
+function fanOutMasterClose(db, masterAcc, oldPos) {
+  const owner = db.users.find(
+    (u) => u.email.toLowerCase() === String(masterAcc.ownerEmail || '').toLowerCase()
+  );
+  const settings = (owner && db.userCopySettings[owner.id]) || DEFAULT_COPY_SETTINGS;
+  const activeSlaves = getLinkedSlavesForMaster(db, masterAcc);
+
+  for (const slave of activeSlaves) {
+    const mult = Number(slave.multiplier || settings.defaultMultiplier || 1.0);
+    const scaledCloseLots = Math.max(
+      0.01,
+      Number((Number(oldPos.lots || 0.01) * mult).toFixed(2))
+    );
+    const slavePosSide = oldPos.side
+      ? settings.reverseCopy
+        ? oldPos.side === 'SELL'
+          ? 'BUY'
+          : 'SELL'
+        : oldPos.side === 'SELL'
+        ? 'SELL'
+        : 'BUY'
+      : '';
+    const mappedSymbol = normalizeCrossPlatformSymbol(
+      oldPos.symbol,
+      slave.platform,
+      settings.symbolSuffix || ''
+    );
+    const closeId = `cmd-close-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const closeCmd = {
+      id: closeId,
+      type: 'CLOSE',
+      symbol: mappedSymbol,
+      side: slavePosSide,
+      lots: scaledCloseLots,
+      sl: 0,
+      tp: 0,
+      masterTicket: String(oldPos.ticket || ''),
+    };
+
+    const isCloudSlave =
+      slave.connectionMode === 'nexadirect-go' ||
+      slave.connectionMode === 'nexacloud-vps' ||
+      slave.connectionMode === 'direct-platform-api';
+
+    if (isCloudSlave) {
+      dispatchSlaveTradeCommand(slave, closeCmd);
+    } else {
+      db.eaCommands.push({
+        ...closeCmd,
+        slaveAccountId: slave.id,
+        ownerEmail: masterAcc.ownerEmail,
+        status: 'PENDING',
+        createdAt: new Date().toISOString(),
+      });
+    }
+  }
 }
 
 function hashPassword(password) {
@@ -361,7 +578,76 @@ const server = http.createServer(async (req, res) => {
     }
 
     // =================================================================
-    // FREE NEXACOPIER EA BRIDGE API (MT4 <-> MT4, MT5 <-> MT5, MT4 <-> MT5)
+    // LIVE TRADINGVIEW WEBHOOK MASTER ENDPOINT (TV Alert -> All Slaves)
+    // =================================================================
+    if (pathname.startsWith('/api/webhooks/tradingview/') && method === 'POST') {
+      const tvToken = decodeURIComponent(pathname.replace('/api/webhooks/tradingview/', '')).trim();
+      const masterAcc = db.accounts.find((a) => a.eaToken === tvToken && a.role === 'Master');
+      if (!masterAcc) {
+        return sendJson(res, 401, { ok: false, error: 'Invalid TradingView Master webhook token.' });
+      }
+      if (!masterAcc.enabled) {
+        return sendJson(res, 200, { ok: true, skipped: true, reason: 'TradingView Master is paused.' });
+      }
+
+      const rawText = await readRawBody(req);
+      let body = {};
+      try {
+        body = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        const parts = rawText.trim().split(/\s+/);
+        body = { action: parts[0] || '', symbol: parts[1] || '', lots: parts[2] || 0.01 };
+      }
+
+      const rawAction = String(
+        body.action || body.side || body.order || body.market_position || ''
+      )
+        .trim()
+        .toLowerCase();
+      const symbol = String(body.symbol || body.ticker || 'EURUSD').trim();
+      const lots = Math.max(0.01, Number(body.lots || body.qty || body.contracts || 0.01) || 0.01);
+      const price = Number(body.price || body.close || 0) || 0;
+      const sl = Number(body.sl || body.stopLoss || 0) || 0;
+      const tp = Number(body.tp || body.takeProfit || 0) || 0;
+
+      if (['close', 'exit', 'flat', 'flatten', 'close_all'].includes(rawAction)) {
+        fanOutMasterClose(db, masterAcc, { ticket: '', symbol, side: '', lots });
+      } else if (['buy', 'long', 'sell', 'short'].includes(rawAction)) {
+        const side = rawAction === 'sell' || rawAction === 'short' ? 'SELL' : 'BUY';
+        fanOutMasterOpen(
+          db,
+          masterAcc,
+          {
+            ticket: `tv-${Date.now()}`,
+            symbol,
+            side,
+            lots,
+            openPrice: price,
+            sl,
+            tp,
+            profit: 0,
+          },
+          6
+        );
+      } else {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'TradingView alert JSON must specify action: "buy", "sell", or "close".',
+        });
+      }
+
+      masterAcc.status = 'Connected';
+      masterAcc.lastHeartbeatAt = new Date().toISOString();
+      masterAcc.lastSyncNote = `Live TV Alert: ${rawAction.toUpperCase()} ${symbol} (${new Date().toISOString().slice(11, 19)} UTC)`;
+      saveDb(db);
+      return sendJson(res, 200, {
+        ok: true,
+        replicatedToSlaves: getLinkedSlavesForMaster(db, masterAcc).length,
+      });
+    }
+
+    // =================================================================
+    // UNIVERSAL NEXACOPIER BRIDGE API (cTrader, NinjaTrader, Fortex, LMAX, MT4/MT5)
     // =================================================================
     if (pathname === '/api/ea/heartbeat' && method === 'POST') {
       const body = await readBody(req);
@@ -388,175 +674,25 @@ const server = http.createServer(async (req, res) => {
       if (body.loginId) acc.loginId = String(body.loginId);
       acc.status = acc.enabled ? 'Connected' : 'Inactive';
       acc.lastHeartbeatAt = new Date().toISOString();
-      acc.lastSyncNote = `EA Bridge live (${acc.platform}) • ${new Date().toISOString().slice(11, 19)} UTC`;
+      acc.lastSyncNote = `Bridge live (${acc.platform}) • ${new Date().toISOString().slice(11, 19)} UTC`;
 
       let ordersMutated = false;
 
-      // Master -> Slave real-time trade diff & signal fan-out
       if (acc.role === 'Master' && acc.enabled && hadInitialSync) {
         const prevTickets = new Set(prevPositions.map((p) => String(p.ticket)));
         const currTickets = new Set(incomingPositions.map((p) => String(p.ticket)));
 
-        const owner = db.users.find(
-          (u) => u.email.toLowerCase() === acc.ownerEmail.toLowerCase()
-        );
-        const settings = (owner && db.userCopySettings[owner.id]) || DEFAULT_COPY_SETTINGS;
-        const activeSlaves = db.accounts.filter(
-          (s) =>
-            s.role === 'Slave' &&
-            s.enabled &&
-            s.ownerEmail.toLowerCase() === acc.ownerEmail.toLowerCase() &&
-            (!s.masterId || s.masterId === acc.id)
-        );
-
-        // 1. Newly opened Master positions -> queue OPEN commands for Slaves
         for (const pos of incomingPositions) {
           if (!prevTickets.has(String(pos.ticket))) {
             ordersMutated = true;
-            const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 19);
-            db.orders.unshift({
-              id: `ord-m-${Date.now()}-${pos.ticket}`,
-              ownerEmail: acc.ownerEmail,
-              dateTime: nowStr,
-              role: 'Master',
-              accountName: acc.nickname,
-              masterAccount: acc.loginId,
-              action: pos.side === 'SELL' ? 'SELL' : 'BUY',
-              symbol: String(pos.symbol),
-              amount: Number(pos.lots || 0.01),
-              notionalUsd: Math.round(Number(pos.lots || 0.01) * 100000),
-              price: Number(pos.openPrice || 0),
-              sl: pos.sl ? Number(pos.sl) : null,
-              tp: pos.tp ? Number(pos.tp) : null,
-              pnlUsd: Number(pos.profit || 0),
-              latencyMs: 8,
-              status: 'Filled',
-            });
-
-            for (const slave of activeSlaves) {
-              if (isSlaveBreachingDailyDd(slave, settings)) continue;
-              const mult = Number(slave.multiplier || settings.defaultMultiplier || 1.0);
-              const scaledLots = Math.max(0.01, Number((Number(pos.lots || 0.01) * mult).toFixed(2)));
-              const slaveSide = settings.reverseCopy
-                ? pos.side === 'SELL'
-                  ? 'BUY'
-                  : 'SELL'
-                : pos.side === 'SELL'
-                ? 'SELL'
-                : 'BUY';
-              const mappedSymbol = `${pos.symbol}${settings.symbolSuffix || ''}`;
-              const cmdId = `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-
-              const slVal = settings.copySlTp ? Number(pos.sl || 0) : 0;
-              const tpVal = settings.copySlTp ? Number(pos.tp || 0) : 0;
-              const isCloudSlave =
-                slave.connectionMode === 'nexadirect-go' ||
-                slave.connectionMode === 'nexacloud-vps';
-
-              const ordId = `ord-s-${cmdId}`;
-              db.orders.unshift({
-                id: ordId,
-                commandId: cmdId,
-                ownerEmail: acc.ownerEmail,
-                dateTime: nowStr,
-                role: 'Slave',
-                accountName: slave.nickname,
-                masterAccount: acc.loginId,
-                action: slaveSide,
-                symbol: mappedSymbol,
-                amount: scaledLots,
-                notionalUsd: Math.round(scaledLots * 100000),
-                price: Number(pos.openPrice || 0),
-                sl: settings.copySlTp && pos.sl ? Number(pos.sl) : null,
-                tp: settings.copySlTp && pos.tp ? Number(pos.tp) : null,
-                pnlUsd: 0,
-                latencyMs: slave.connectionMode === 'nexadirect-go' ? 12 : 18,
-                status: 'Pending',
-              });
-
-              if (isCloudSlave) {
-                dispatchSlaveTradeCommand(
-                  slave,
-                  {
-                    id: cmdId,
-                    type: 'OPEN',
-                    symbol: mappedSymbol,
-                    side: slaveSide,
-                    lots: scaledLots,
-                    sl: slVal,
-                    tp: tpVal,
-                    masterTicket: String(pos.ticket),
-                  },
-                  ordId
-                );
-              } else {
-                db.eaCommands.push({
-                  id: cmdId,
-                  slaveAccountId: slave.id,
-                  ownerEmail: acc.ownerEmail,
-                  type: 'OPEN',
-                  symbol: mappedSymbol,
-                  side: slaveSide,
-                  lots: scaledLots,
-                  sl: slVal,
-                  tp: tpVal,
-                  status: 'PENDING',
-                  createdAt: new Date().toISOString(),
-                });
-              }
-            }
+            fanOutMasterOpen(db, acc, pos, 8);
           }
         }
 
-        // 2. Closed Master positions -> queue CLOSE commands for Slaves
         for (const oldPos of prevPositions) {
           if (!currTickets.has(String(oldPos.ticket))) {
             ordersMutated = true;
-            for (const slave of activeSlaves) {
-              const mult = Number(slave.multiplier || settings.defaultMultiplier || 1.0);
-              const scaledCloseLots = Math.max(
-                0.01,
-                Number((Number(oldPos.lots || 0.01) * mult).toFixed(2))
-              );
-              const slavePosSide = settings.reverseCopy
-                ? oldPos.side === 'SELL'
-                  ? 'BUY'
-                  : 'SELL'
-                : oldPos.side === 'SELL'
-                ? 'SELL'
-                : 'BUY';
-              const mappedSymbol = `${oldPos.symbol}${settings.symbolSuffix || ''}`;
-              const closeId = `cmd-close-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-              const isCloudSlave =
-                slave.connectionMode === 'nexadirect-go' ||
-                slave.connectionMode === 'nexacloud-vps';
-              if (isCloudSlave) {
-                dispatchSlaveTradeCommand(slave, {
-                  id: closeId,
-                  type: 'CLOSE',
-                  symbol: mappedSymbol,
-                  side: slavePosSide,
-                  lots: scaledCloseLots,
-                  sl: 0,
-                  tp: 0,
-                  masterTicket: String(oldPos.ticket),
-                });
-              } else {
-                db.eaCommands.push({
-                  id: closeId,
-                  slaveAccountId: slave.id,
-                  ownerEmail: acc.ownerEmail,
-                  type: 'CLOSE',
-                  symbol: mappedSymbol,
-                  side: slavePosSide,
-                  lots: scaledCloseLots,
-                  sl: 0,
-                  tp: 0,
-                  status: 'PENDING',
-                  createdAt: new Date().toISOString(),
-                });
-              }
-            }
+            fanOutMasterClose(db, acc, oldPos);
           }
         }
       }
@@ -1006,7 +1142,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (mutated) saveDb(db);
 
-      const accounts = userAccs.map(({ encryptedPassword, ...safe }) => safe);
+      const accounts = userAccs.map(sanitizeAccountForClient);
       const positions = [];
       for (const a of userAccs) {
         if (Array.isArray(a.livePositions)) {
@@ -1104,13 +1240,24 @@ const server = http.createServer(async (req, res) => {
       }
 
       const platform = String(body.platform || 'MetaTrader 5');
-      const brokerServer = String(body.brokerServer || '').trim();
-      const loginId = String(body.loginId || '').trim();
+      const isTradingView = platform.toLowerCase().includes('tradingview');
+      const isBridgeOnlyPlatform =
+        platform.toLowerCase().includes('ctrader') ||
+        platform.toLowerCase().includes('ninjatrader') ||
+        platform.toLowerCase().includes('fortex') ||
+        platform.toLowerCase().includes('lmax') ||
+        platform.toLowerCase().includes('fxcm');
+      const brokerServer =
+        String(body.brokerServer || '').trim() ||
+        (isTradingView ? 'NexaCopier-Webhook-Bridge' : '');
+      const loginId =
+        String(body.loginId || '').trim() ||
+        (isTradingView ? `TV-${Date.now().toString().slice(-6)}` : '');
       const password = String(body.password || '');
       const nickname =
         String(body.nickname || '').trim() || `${platform} ${role} #${loginId.slice(-4)}`;
 
-      if (!loginId || !brokerServer || !password) {
+      if (!loginId || !brokerServer || (!password && !isTradingView && !isBridgeOnlyPlatform)) {
         return sendJson(res, 400, {
           ok: false,
           error: 'Broker Server, Account Login, and Password are required.',
@@ -1119,14 +1266,89 @@ const server = http.createServer(async (req, res) => {
 
       const eaToken = `nx_ea_${crypto.randomBytes(10).toString('hex')}`;
       const accountId = `${role.toLowerCase()}-${Date.now()}`;
+      const masterBinding =
+        role === 'Master'
+          ? { masterId: undefined, masterIds: [] }
+          : normalizeSlaveMasterBinding(body, 'ALL', []);
+      const parsedMult = Math.max(0.01, Number(body.multiplier) || 1.0);
+      const parsedTemplate = body.template || `${parsedMult}x Lot Multiplier`;
 
       // Priority 1A: Ultra-Dense Direct Go MT5 Socket Engine (~2 MB RAM / ~0.03% CPU per account, 100-250+ accounts on KVM1, <2s login!)
+      const isMetaTraderPlatform =
+        platform.toLowerCase().includes('metatrader') ||
+        platform.toLowerCase().includes('mt4') ||
+        platform.toLowerCase().includes('mt5');
       const isExplicitMt5Server = /mt5/i.test(brokerServer);
       const autoDetectedMt4 =
-        !isExplicitMt5Server && isVpsMt4EngineReady() && hasMt4ServerFile(brokerServer);
-      const isMt4 = platform.toLowerCase().includes('4') || autoDetectedMt4;
-      const isMt5 = !isMt4 && platform.toLowerCase().includes('5');
+        isMetaTraderPlatform &&
+        !isExplicitMt5Server &&
+        isVpsMt4EngineReady() &&
+        hasMt4ServerFile(brokerServer);
+      const isMt4 = isMetaTraderPlatform && (platform.toLowerCase().includes('4') || autoDetectedMt4);
+      const isMt5 = isMetaTraderPlatform && !isMt4 && platform.toLowerCase().includes('5');
       const effectivePlatform = isMt4 ? 'MetaTrader 4' : platform;
+
+      // Priority 0: Non-MT4/MT5 Multi-Platform Real Cloud & Bridge Engine
+      // (DXtrade, TradeLocker, Tradovate, TradingView Webhook, cTrader, NinjaTrader 8, Fortex, LMAX, FXCM)
+      if (!isMetaTraderPlatform) {
+        try {
+          const mpConn = await connectMultiPlatformAccount({
+            platform,
+            role,
+            brokerServer,
+            loginId,
+            password,
+            eaToken,
+          });
+
+          const newAcc = {
+            id: accountId,
+            ownerEmail: user.email,
+            nickname,
+            role,
+            platform,
+            brokerServer,
+            loginId,
+            eaToken,
+            encryptedPassword: encryptSecret(password),
+            currency: mpConn.currency || body.currency || 'USD',
+            balance: Number(mpConn.balance || 0),
+            credit: 0,
+            equity: Number(mpConn.equity || 0),
+            freeMargin: Number(mpConn.freeMargin || 0),
+            openTrades: Number(mpConn.openTrades || 0),
+            livePositions: Array.isArray(mpConn.positions) ? mpConn.positions : [],
+            template: role === 'Master' ? undefined : parsedTemplate,
+            multiplier: role === 'Master' ? undefined : parsedMult,
+            masterId: masterBinding.masterId,
+            masterIds: masterBinding.masterIds,
+            platformMeta: mpConn.platformMeta || {},
+            plan: user.status === 'Trial' ? '7-Day Free Trial' : user.plan,
+            enabled: true,
+            status: mpConn.status || (mpConn.connected ? 'Connected' : 'Connecting'),
+            latencyMs: Number(mpConn.latencyMs || 12),
+            connectionMode: mpConn.mode,
+            lastHeartbeatAt: mpConn.connected ? new Date().toISOString() : null,
+            lastSyncNote: mpConn.note,
+            createdAt: new Date().toISOString(),
+          };
+
+          db.accounts.unshift(newAcc);
+          user.accountsUsed = userAccounts.length + 1;
+          saveDb(db);
+
+          return sendJson(res, 201, {
+            ok: true,
+            account: sanitizeAccountForClient(newAcc),
+            note: mpConn.note,
+          });
+        } catch (err) {
+          return sendJson(res, 401, {
+            ok: false,
+            error: err?.message || `Failed to authenticate ${platform} account.`,
+          });
+        }
+      }
 
       if (isMt5) {
         const directHealth = await getDirectMt5Health();
@@ -1157,9 +1379,10 @@ const server = http.createServer(async (req, res) => {
               freeMargin: Number(st.freeMargin || 0),
               openTrades: Number(st.openTrades || 0),
               livePositions: Array.isArray(st.positions) ? st.positions : [],
-              template: role === 'Master' ? undefined : body.template || '1.0x Lot Multiplier',
-              multiplier: role === 'Master' ? undefined : Number(body.multiplier) || 1.0,
-              masterId: role === 'Master' ? undefined : body.masterId || undefined,
+              template: role === 'Master' ? undefined : parsedTemplate,
+              multiplier: role === 'Master' ? undefined : parsedMult,
+              masterId: masterBinding.masterId,
+              masterIds: masterBinding.masterIds,
               plan: user.status === 'Trial' ? '7-Day Free Trial' : user.plan,
               enabled: true,
               status: 'Connected',
@@ -1227,9 +1450,10 @@ const server = http.createServer(async (req, res) => {
           freeMargin: 0,
           openTrades: 0,
           livePositions: [],
-          template: role === 'Master' ? undefined : body.template || '1.0x Lot Multiplier',
-          multiplier: role === 'Master' ? undefined : Number(body.multiplier) || 1.0,
-          masterId: role === 'Master' ? undefined : body.masterId || undefined,
+          template: role === 'Master' ? undefined : parsedTemplate,
+          multiplier: role === 'Master' ? undefined : parsedMult,
+          masterId: masterBinding.masterId,
+          masterIds: masterBinding.masterIds,
           plan: user.status === 'Trial' ? '7-Day Free Trial' : user.plan,
           enabled: true,
           status: 'Connecting',
@@ -1337,6 +1561,65 @@ const server = http.createServer(async (req, res) => {
       );
       if (!acc) return sendJson(res, 404, { ok: false, error: 'Account not found' });
 
+      if (acc.connectionMode === 'nexadirect-go') {
+        const directStates = await fetchAllDirectMt5States();
+        const st = directStates?.[acc.id];
+        if (st?.connected) {
+          acc.balance = Number(st.balance ?? acc.balance);
+          acc.credit = Number(st.credit ?? acc.credit);
+          acc.equity = Number(st.equity ?? acc.equity);
+          acc.freeMargin = Number(st.freeMargin ?? acc.freeMargin);
+          acc.openTrades = Number(st.openTrades ?? 0);
+          acc.livePositions = Array.isArray(st.positions) ? st.positions : [];
+          acc.status = 'Connected';
+          saveDb(db);
+          return sendJson(res, 200, {
+            ok: true,
+            account: sanitizeAccountForClient(acc),
+            liveSynced: true,
+            positions: acc.livePositions,
+          });
+        }
+      }
+
+      if (acc.connectionMode === 'nexacloud-vps') {
+        const st = readVpsNodeState(acc.id) || readVpsMt4NodeState(acc.id);
+        if (st?.connected) {
+          acc.balance = Number(st.balance ?? acc.balance);
+          acc.equity = Number(st.equity ?? acc.equity);
+          acc.freeMargin = Number(st.freeMargin ?? acc.freeMargin);
+          acc.openTrades = Number(st.openTrades ?? 0);
+          acc.livePositions = Array.isArray(st.positions) ? st.positions : [];
+          acc.status = 'Connected';
+          saveDb(db);
+          return sendJson(res, 200, {
+            ok: true,
+            account: sanitizeAccountForClient(acc),
+            liveSynced: true,
+            positions: acc.livePositions,
+          });
+        }
+      }
+
+      if (acc.connectionMode === 'direct-platform-api') {
+        const snap = await pollDirectPlatformAccount(acc, decryptSecret(acc.encryptedPassword));
+        if (snap?.connected) {
+          acc.balance = Number(snap.balance ?? acc.balance);
+          acc.equity = Number(snap.equity ?? acc.equity);
+          acc.freeMargin = Number(snap.freeMargin ?? acc.freeMargin);
+          acc.openTrades = Array.isArray(snap.positions) ? snap.positions.length : acc.openTrades;
+          acc.livePositions = Array.isArray(snap.positions) ? snap.positions : acc.livePositions;
+          acc.status = 'Connected';
+          saveDb(db);
+          return sendJson(res, 200, {
+            ok: true,
+            account: sanitizeAccountForClient(acc),
+            liveSynced: true,
+            positions: acc.livePositions,
+          });
+        }
+      }
+
       const live = await syncMtAccountLive({
         metaApiToken,
         metaApiAccountId: acc.metaApiAccountId,
@@ -1356,10 +1639,9 @@ const server = http.createServer(async (req, res) => {
         saveDb(db);
       }
 
-      const { encryptedPassword, ...safeAcc } = acc;
       return sendJson(res, 200, {
         ok: true,
-        account: safeAcc,
+        account: sanitizeAccountForClient(acc),
         liveSynced: Boolean(live?.info),
         connectionStatus: live?.connectionStatus || null,
         state: live?.state || null,
@@ -1406,17 +1688,44 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
+      const nextNickname =
+        typeof body.nickname === 'string' && body.nickname.trim()
+          ? body.nickname.trim()
+          : targetAcc.nickname;
+      const nextMultiplier =
+        body.multiplier !== undefined
+          ? Math.max(0.01, Number(body.multiplier) || 1.0)
+          : targetAcc.multiplier;
+      const nextTemplate =
+        typeof body.template === 'string' && body.template.trim()
+          ? body.template.trim()
+          : body.multiplier !== undefined
+          ? `${nextMultiplier}x Lot Multiplier`
+          : targetAcc.template;
+
+      const updatedBinding =
+        targetAcc.role === 'Slave' &&
+        (body.masterId !== undefined || Array.isArray(body.masterIds))
+          ? normalizeSlaveMasterBinding(body, targetAcc.masterId, targetAcc.masterIds)
+          : { masterId: targetAcc.masterId, masterIds: targetAcc.masterIds || [] };
+
       db.accounts[idx] = {
         ...targetAcc,
+        nickname: nextNickname,
         enabled: nextEnabled,
         status:
           typeof body.enabled === 'boolean'
             ? nextEnabled
-              ? 'Connecting'
+              ? targetAcc.connectionMode === 'tradingview-webhook' ||
+                targetAcc.connectionMode === 'direct-platform-api'
+                ? 'Connected'
+                : 'Connecting'
               : 'Inactive'
             : targetAcc.status,
-        multiplier: body.multiplier ?? targetAcc.multiplier,
-        template: body.template ?? targetAcc.template,
+        multiplier: nextMultiplier,
+        template: nextTemplate,
+        masterId: targetAcc.role === 'Master' ? undefined : updatedBinding.masterId,
+        masterIds: targetAcc.role === 'Master' ? [] : updatedBinding.masterIds,
       };
 
       // Hibernate Direct Socket / Wine process immediately when paused (0% CPU / 0 MB RAM); wake up when re-enabled
@@ -1491,8 +1800,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       saveDb(db);
-      const { encryptedPassword, ...safeAcc } = db.accounts[idx];
-      return sendJson(res, 200, { ok: true, account: safeAcc });
+      return sendJson(res, 200, { ok: true, account: sanitizeAccountForClient(db.accounts[idx]) });
     }
 
     if (pathname === '/api/cockpit/settings' && method === 'PUT') {
@@ -2100,6 +2408,36 @@ function dispatchSlaveTradeCommand(slave, cmd, orderRecordId = null) {
     return;
   }
 
+  if (slave.connectionMode === 'direct-platform-api') {
+    (async () => {
+      const res = await executeDirectPlatformTrade(
+        slave,
+        cmd,
+        decryptSecret(slave.encryptedPassword)
+      );
+      if (orderRecordId) {
+        const freshDb = loadDb();
+        const ord = freshDb.orders.find((o) => o.id === orderRecordId);
+        if (ord) {
+          ord.status = res.ok ? 'Filled' : 'Failed';
+          if (Number(res.latencyMs) > 0) {
+            ord.latencyMs = Math.max(6, Math.min(350, Number(res.latencyMs)));
+          }
+          if (!res.ok && res.error) {
+            const targetAcc = freshDb.accounts.find((a) => a.id === slave.id);
+            if (targetAcc) {
+              targetAcc.lastSyncNote = `Copy warning: ${String(res.error).slice(0, 90)}`;
+            }
+          }
+          saveDb(freshDb);
+        }
+      }
+    })().catch((err) => {
+      console.error(`[NexaMultiPlatform] Slave ${slave.id} ${cmd.type} error:`, err?.message || err);
+    });
+    return;
+  }
+
   const isSlaveMt4 = String(slave.platform || '').toLowerCase().includes('4');
   if (isSlaveMt4) {
     appendVpsMt4NodeCommand(slave.id, cmd);
@@ -2385,119 +2723,24 @@ server.listen(PORT, () => {
         const platLabel = String(st.platform || acc.platform || 'MT5').includes('4') ? 'MT4' : 'MT5';
         acc.lastSyncNote = `Live ${platLabel} Connected (${st.broker || acc.brokerServer})`;
 
-        // Real-time Master -> Slave trade replication (Direct Socket <-> Direct Socket <-> Wine MT4/MT5)
+        // Real-time Master -> Any Slave Platform trade replication
         if (acc.role === 'Master' && acc.enabled && hadInitial) {
           const prevTickets = new Set(prevPositions.map((p) => String(p.ticket)));
           const currTickets = new Set(incomingPositions.map((p) => String(p.ticket)));
-          const owner = db.users.find(
-            (u) => u.email.toLowerCase() === acc.ownerEmail.toLowerCase()
-          );
-          const settings = (owner && db.userCopySettings[owner.id]) || DEFAULT_COPY_SETTINGS;
-          const activeSlaves = db.accounts.filter(
-            (s) =>
-              s.role === 'Slave' &&
-              s.enabled &&
-              s.ownerEmail.toLowerCase() === acc.ownerEmail.toLowerCase() &&
-              (!s.masterId || s.masterId === acc.id)
-          );
 
           for (const pos of incomingPositions) {
             if (!prevTickets.has(String(pos.ticket))) {
               tradeExecuted = true;
-              const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 19);
-              db.orders.unshift({
-                id: `ord-m-${Date.now()}-${pos.ticket}`,
-                ownerEmail: acc.ownerEmail,
-                dateTime: nowStr,
-                role: 'Master',
-                accountName: acc.nickname,
-                masterAccount: acc.loginId,
-                action: pos.side === 'SELL' ? 'SELL' : 'BUY',
-                symbol: String(pos.symbol),
-                amount: Number(pos.lots || 0.01),
-                notionalUsd: Math.round(Number(pos.lots || 0.01) * 100000),
-                price: Number(pos.openPrice || 0),
-                sl: pos.sl ? Number(pos.sl) : null,
-                tp: pos.tp ? Number(pos.tp) : null,
-                pnlUsd: Number(pos.profit || 0),
-                latencyMs: isDirect ? 5 : 8,
-                status: 'Filled',
-              });
-
-              for (const slave of activeSlaves) {
-                if (isSlaveBreachingDailyDd(slave, settings)) continue;
-                const mult = Number(slave.multiplier || settings.defaultMultiplier || 1.0);
-                const scaledLots = Math.max(0.01, Number((Number(pos.lots || 0.01) * mult).toFixed(2)));
-                const slaveSide = settings.reverseCopy
-                  ? pos.side === 'SELL' ? 'BUY' : 'SELL'
-                  : pos.side === 'SELL' ? 'SELL' : 'BUY';
-                const mappedSymbol = `${pos.symbol}${settings.symbolSuffix || ''}`;
-                const cmdId = `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-                const cmd = {
-                  id: cmdId,
-                  type: 'OPEN',
-                  symbol: mappedSymbol,
-                  side: slaveSide,
-                  lots: scaledLots,
-                  sl: settings.copySlTp ? Number(pos.sl || 0) : 0,
-                  tp: settings.copySlTp ? Number(pos.tp || 0) : 0,
-                  masterTicket: String(pos.ticket),
-                };
-
-                const ordId = `ord-s-${cmdId}`;
-                db.orders.unshift({
-                  id: ordId,
-                  commandId: cmdId,
-                  ownerEmail: acc.ownerEmail,
-                  dateTime: nowStr,
-                  role: 'Slave',
-                  accountName: slave.nickname,
-                  masterAccount: acc.loginId,
-                  action: slaveSide,
-                  symbol: mappedSymbol,
-                  amount: scaledLots,
-                  notionalUsd: Math.round(scaledLots * 100000),
-                  price: Number(pos.openPrice || 0),
-                  sl: settings.copySlTp && pos.sl ? Number(pos.sl) : null,
-                  tp: settings.copySlTp && pos.tp ? Number(pos.tp) : null,
-                  pnlUsd: 0,
-                  latencyMs: slave.connectionMode === 'nexadirect-go' ? 12 : 16,
-                  status: 'Pending',
-                });
-
-                dispatchSlaveTradeCommand(slave, cmd, ordId);
-              }
+              fanOutMasterOpen(db, acc, pos, isDirect ? 5 : 8);
             }
           }
 
           for (const oldPos of prevPositions) {
             if (!currTickets.has(String(oldPos.ticket))) {
               tradeExecuted = true;
-              for (const slave of activeSlaves) {
-                const mult = Number(slave.multiplier || settings.defaultMultiplier || 1.0);
-                const scaledCloseLots = Math.max(
-                  0.01,
-                  Number((Number(oldPos.lots || 0.01) * mult).toFixed(2))
-                );
-                const slavePosSide = settings.reverseCopy
-                  ? oldPos.side === 'SELL' ? 'BUY' : 'SELL'
-                  : oldPos.side === 'SELL' ? 'SELL' : 'BUY';
-                const closeCmd = {
-                  id: `cmd-close-${Date.now()}`,
-                  type: 'CLOSE',
-                  symbol: `${oldPos.symbol}${settings.symbolSuffix || ''}`,
-                  side: slavePosSide,
-                  lots: scaledCloseLots,
-                  sl: 0,
-                  tp: 0,
-                  masterTicket: String(oldPos.ticket),
-                };
-                dispatchSlaveTradeCommand(slave, closeCmd);
-              }
+              fanOutMasterClose(db, acc, oldPos);
             }
           }
-
-          if (db.orders.length > 200) db.orders = db.orders.slice(0, 200);
         }
 
         acc.livePositions = incomingPositions;
@@ -2514,4 +2757,78 @@ server.listen(PORT, () => {
       syncTickInFlight = false;
     }
   }, 500);
+
+  // Background 2000ms Direct Cloud API Poller (DXtrade, TradeLocker, Tradovate Masters & Slaves)
+  let multiPollInFlight = false;
+  setInterval(async () => {
+    if (multiPollInFlight) return;
+    multiPollInFlight = true;
+    try {
+      const db = loadDb();
+      const directPlatformAccs = db.accounts.filter(
+        (a) => a.enabled && a.connectionMode === 'direct-platform-api'
+      );
+      if (directPlatformAccs.length === 0) return;
+
+      let dirty = false;
+      let traded = false;
+
+      for (const acc of directPlatformAccs) {
+        const snap = await pollDirectPlatformAccount(acc, decryptSecret(acc.encryptedPassword));
+        if (!snap || !snap.connected) continue;
+
+        const incomingPositions = Array.isArray(snap.positions) ? snap.positions : [];
+        const prevPositions = Array.isArray(acc.livePositions) ? acc.livePositions : [];
+        const hadInitial = Boolean(acc.lastHeartbeatAt);
+
+        if (
+          acc.balance !== snap.balance ||
+          acc.equity !== snap.equity ||
+          acc.openTrades !== incomingPositions.length ||
+          snap.metaMutated
+        ) {
+          dirty = true;
+        }
+
+        acc.balance = snap.balance;
+        acc.equity = snap.equity;
+        acc.freeMargin = snap.freeMargin;
+        acc.currency = snap.currency || acc.currency || 'USD';
+        acc.openTrades = incomingPositions.length;
+        acc.status = 'Connected';
+        acc.lastHeartbeatAt = new Date().toISOString();
+        acc.lastSyncNote = `Live ${acc.platform} Connected (${acc.brokerServer})`;
+
+        if (acc.role === 'Master' && acc.enabled && hadInitial) {
+          const prevTickets = new Set(prevPositions.map((p) => String(p.ticket)));
+          const currTickets = new Set(incomingPositions.map((p) => String(p.ticket)));
+
+          for (const pos of incomingPositions) {
+            if (!prevTickets.has(String(pos.ticket))) {
+              traded = true;
+              fanOutMasterOpen(db, acc, pos, 12);
+            }
+          }
+          for (const oldPos of prevPositions) {
+            if (!currTickets.has(String(oldPos.ticket))) {
+              traded = true;
+              fanOutMasterClose(db, acc, oldPos);
+            }
+          }
+        }
+
+        acc.livePositions = incomingPositions;
+      }
+
+      if (traded) {
+        saveDb(db);
+      } else if (dirty) {
+        saveDbDebounced(db, 15000);
+      }
+    } catch {
+      // Ignore transient poll errors
+    } finally {
+      multiPollInFlight = false;
+    }
+  }, 2000);
 });

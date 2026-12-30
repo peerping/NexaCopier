@@ -17,6 +17,7 @@ export interface CockpitAccount {
   template?: string;
   multiplier?: number;
   masterId?: string;
+  masterIds?: string[];
   plan: string;
   enabled: boolean;
   status: AccountStatus;

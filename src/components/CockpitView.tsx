@@ -22,6 +22,10 @@ import {
   Sparkles,
   Search,
   ShieldCheck,
+  Pencil,
+  Webhook,
+  Terminal,
+  Layers,
 } from 'lucide-react';
 import {
   AccountRole,
@@ -32,6 +36,8 @@ import {
 } from '../types/cockpit';
 import { AddAccountModal } from './cockpit/AddAccountModal';
 import { CopySettingsModal } from './cockpit/CopySettingsModal';
+import { EditSlaveModal } from './cockpit/EditSlaveModal';
+import { BridgeSetupModal } from './cockpit/BridgeSetupModal';
 import { BrandLogo } from './BrandLogo';
 import { AuthUserProfile } from './AuthModal';
 
@@ -83,6 +89,8 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
 
   // Modals & Popovers
   const [addModalRole, setAddModalRole] = useState<AccountRole | null>(null);
+  const [editingSlave, setEditingSlave] = useState<CockpitAccount | null>(null);
+  const [bridgeSetupAccount, setBridgeSetupAccount] = useState<CockpitAccount | null>(null);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [trialModalOpen, setTrialModalOpen] = useState(false);
   const [upgradePromptMsg, setUpgradePromptMsg] = useState<string | null>(null);
@@ -196,6 +204,51 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
   const handleAccountAdded = (acc: CockpitAccount, note?: string) => {
     setAccounts((prev) => [acc, ...prev]);
     showToast(note || `${acc.role} "${acc.nickname}" added and connecting...`);
+    if (acc.connectionMode === 'tradingview-webhook' || acc.connectionMode === 'ea-bridge') {
+      setBridgeSetupAccount(acc);
+    }
+  };
+
+  const handleSlaveEdited = (updated: CockpitAccount) => {
+    setAccounts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+    showToast(`Updated Slave "${updated.nickname}" (${updated.multiplier ?? 1}x)`);
+  };
+
+  const describeSlaveLinkedMasters = (s: CockpitAccount): { label: string; title: string; warning?: boolean } => {
+    if (
+      s.masterId === 'ALL' ||
+      (!s.masterId && (!Array.isArray(s.masterIds) || s.masterIds.length === 0))
+    ) {
+      return {
+        label: masters.length > 0 ? `All Masters (${masters.length})` : 'All Masters',
+        title: 'Mirrors trades from every active Master account',
+      };
+    }
+    const ids =
+      Array.isArray(s.masterIds) && s.masterIds.length > 0
+        ? s.masterIds
+        : s.masterId
+        ? [s.masterId]
+        : [];
+    const matched = masters.filter((m) => ids.includes(m.id));
+    if (matched.length === 0) {
+      return {
+        label: 'Select Master',
+        title: 'Previously linked Master was removed — click to assign a Master',
+        warning: true,
+      };
+    }
+    if (matched.length === 1) {
+      return {
+        label: matched[0].nickname,
+        title: `${matched[0].nickname} (${matched[0].platform} • ${matched[0].loginId})`,
+      };
+    }
+    const names = matched.map((m) => m.nickname).join(', ');
+    return {
+      label: `${matched.length} Masters`,
+      title: `Copying from: ${names}`,
+    };
   };
 
   const handleToggleAccount = async (id: string) => {
@@ -1093,6 +1146,28 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                                 />
                                 {m.status}
                               </span>
+                              {m.connectionMode === 'tradingview-webhook' && (
+                                <button
+                                  type="button"
+                                  onClick={() => setBridgeSetupAccount(m)}
+                                  className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-500/12 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-500/20 transition"
+                                  title="View TradingView Webhook URL & JSON"
+                                >
+                                  <Webhook className="w-3.5 h-3.5" />
+                                  <span>Webhook</span>
+                                </button>
+                              )}
+                              {m.connectionMode === 'ea-bridge' && (
+                                <button
+                                  type="button"
+                                  onClick={() => setBridgeSetupAccount(m)}
+                                  className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-sky-500/12 border border-sky-500/30 text-sky-700 dark:text-sky-300 text-xs font-bold hover:bg-sky-500/20 transition"
+                                  title="Download Bridge & Copy AccountToken"
+                                >
+                                  <Terminal className="w-3.5 h-3.5" />
+                                  <span>Bridge</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => handleSyncAccount(m.id)}
@@ -1244,9 +1319,10 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                     <tr>
                       <th className="py-3.5 px-6">Account</th>
                       <th className="py-3.5 px-4">Platform</th>
+                      <th className="py-3.5 px-4">Copying From</th>
                       <th className="py-3.5 px-4">Balance</th>
                       <th className="py-3.5 px-4">Equity</th>
-                      <th className="py-3.5 px-4">Risk Template</th>
+                      <th className="py-3.5 px-4">Lot Multiplier</th>
                       <th className="py-3.5 px-4">Active</th>
                       <th className="py-3.5 px-6 text-right">Status &amp; Actions</th>
                     </tr>
@@ -1254,17 +1330,19 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                   <tbody className="divide-y divide-slate-100 dark:divide-white/6">
                     {filteredSlaves.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="py-12 px-6 text-center text-slate-500 dark:text-slate-400">
+                        <td colSpan={8} className="py-12 px-6 text-center text-slate-500 dark:text-slate-400">
                           <div className="text-base font-semibold text-slate-700 dark:text-slate-200">
                             No Slave accounts connected yet
                           </div>
                           <p className="text-sm mt-1">
-                            Click <strong>+ Add Slave</strong> to start mirroring trades from your Master account automatically.
+                            Click <strong>+ Add Slave</strong> to mirror trades across MT4, MT5, cTrader, DXtrade, TradeLocker, Tradovate, NinjaTrader, or Fortex.
                           </p>
                         </td>
                       </tr>
                     ) : (
-                      filteredSlaves.map((s) => (
+                      filteredSlaves.map((s) => {
+                        const masterInfo = describeSlaveLinkedMasters(s);
+                        return (
                         <tr
                           key={s.id}
                           className="hover:bg-slate-50/80 dark:hover:bg-white/[0.02] transition-colors"
@@ -1276,8 +1354,27 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                             <div className="text-xs font-mono text-slate-500 mt-0.5">
                               {s.loginId} · {s.brokerServer}
                             </div>
+                            {s.lastSyncNote && !isAccountConnected(s.status) && (
+                              <div className="text-xs text-amber-500 mt-1">{s.lastSyncNote}</div>
+                            )}
                           </td>
                           <td className="py-4 px-4 font-semibold whitespace-nowrap">{s.platform}</td>
+                          <td className="py-4 px-4 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => setEditingSlave(s)}
+                              title={masterInfo.title}
+                              className={`cursor-pointer inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border text-xs font-bold transition ${
+                                masterInfo.warning
+                                  ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/20'
+                                  : 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/25 hover:bg-sky-500/20'
+                              }`}
+                            >
+                              <Layers className="w-3.5 h-3.5 shrink-0" />
+                              <span className="max-w-[140px] truncate">{masterInfo.label}</span>
+                              <Pencil className="w-3 h-3 opacity-70 shrink-0" />
+                            </button>
+                          </td>
                           <td className="py-4 px-4 font-mono font-semibold whitespace-nowrap">
                             ${formatMoney(s.balance)}
                           </td>
@@ -1287,10 +1384,12 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                           <td className="py-4 px-4">
                             <button
                               type="button"
-                              onClick={() => setSettingsModalOpen(true)}
-                              className="cursor-pointer px-3 py-1 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 text-xs font-bold hover:bg-emerald-500/20 transition whitespace-nowrap"
+                              onClick={() => setEditingSlave(s)}
+                              title="Edit Slave multiplier & linked Master"
+                              className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 text-xs font-bold hover:bg-emerald-500/20 transition whitespace-nowrap"
                             >
-                              {s.template || '1.0x Lot Multiplier'}
+                              <span>{s.template || `${s.multiplier ?? 1}x Lot Multiplier`}</span>
+                              <Pencil className="w-3 h-3 opacity-70" />
                             </button>
                           </td>
                           <td className="py-4 px-4">
@@ -1310,21 +1409,46 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                             </button>
                           </td>
                           <td className="py-4 px-6 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-2.5">
+                            <div className="inline-flex items-center gap-2">
                               <span
                                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
-                                  s.status === 'Connected'
+                                  isAccountConnected(s.status)
                                     ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                                    : s.status === 'Connecting'
+                                    ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
                                     : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
                                 }`}
                               >
                                 <span
                                   className={`w-1.5 h-1.5 rounded-full ${
-                                    s.status === 'Connected' ? 'bg-emerald-400' : 'bg-amber-400'
+                                    isAccountConnected(s.status)
+                                      ? 'bg-emerald-400'
+                                      : s.status === 'Connecting'
+                                      ? 'bg-sky-400 animate-ping'
+                                      : 'bg-amber-400'
                                   }`}
                                 />
                                 {s.status}
                               </span>
+                              {s.connectionMode === 'ea-bridge' && (
+                                <button
+                                  type="button"
+                                  onClick={() => setBridgeSetupAccount(s)}
+                                  className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-sky-500/12 border border-sky-500/30 text-sky-700 dark:text-sky-300 text-xs font-bold hover:bg-sky-500/20 transition"
+                                  title="Download Bridge & Copy AccountToken"
+                                >
+                                  <Terminal className="w-3.5 h-3.5" />
+                                  <span>Bridge</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setEditingSlave(s)}
+                                className="cursor-pointer p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 text-slate-400 hover:text-sky-500 transition"
+                                title="Edit Slave (Change Master, Nickname, Multiplier)"
+                              >
+                                <Pencil className="w-4 h-4" />
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => handleSyncAccount(s.id)}
@@ -1344,7 +1468,8 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                             </div>
                           </td>
                         </tr>
-                      ))
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
@@ -1654,6 +1779,19 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
             onBackHome('#pricing');
           }
         }}
+      />
+
+      <EditSlaveModal
+        slave={editingSlave}
+        masters={masters}
+        authToken={authToken}
+        onClose={() => setEditingSlave(null)}
+        onSaved={handleSlaveEdited}
+      />
+
+      <BridgeSetupModal
+        account={bridgeSetupAccount}
+        onClose={() => setBridgeSetupAccount(null)}
       />
 
       <CopySettingsModal

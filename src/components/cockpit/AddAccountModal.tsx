@@ -29,9 +29,17 @@ interface BrokerServerItem {
   broker: string;
 }
 
-const OTHER_PLATFORMS = SUPPORTED_PLATFORMS.filter(
-  (p) => p.name !== 'MetaTrader 5' && p.name !== 'MetaTrader 4'
-);
+const EXTRA_PLATFORMS = [
+  ...SUPPORTED_PLATFORMS.filter(
+    (p) => p.name !== 'MetaTrader 5' && p.name !== 'MetaTrader 4'
+  ),
+  {
+    id: 'tradelocker',
+    name: 'TradeLocker',
+    copierTitle: 'TradeLocker Trade Copier',
+    logoUrl: '/logos/dxtrade.webp',
+  },
+];
 
 const LOCAL_POPULAR_SERVERS: Record<string, BrokerServerItem[]> = {
   'MetaTrader 5': [
@@ -105,37 +113,68 @@ const LOCAL_POPULAR_SERVERS: Record<string, BrokerServerItem[]> = {
     { broker: 'VT Markets', server: 'VTMarkets-Live' },
   ],
   cTrader: [
+    { broker: 'FTMO', server: 'FTMO-cTrader' },
     { broker: 'IC Markets', server: 'ICMarkets-cTrader-Live' },
-    { broker: 'Pepperstone', server: 'Pepperstone-cTrader' },
-    { broker: 'FTMO', server: 'FTMO-cTrader-Cloud' },
+    { broker: 'IC Markets', server: 'ICMarkets-cTrader-Demo' },
+    { broker: 'Pepperstone', server: 'Pepperstone-cTrader-Live' },
+    { broker: 'Pepperstone', server: 'Pepperstone-cTrader-Demo' },
+    { broker: 'FundedNext', server: 'FundedNext-cTrader' },
+    { broker: 'FxPro', server: 'FxPro-cTrader' },
+    { broker: 'Fusion Markets', server: 'FusionMarkets-cTrader' },
+    { broker: 'Purple Trading', server: 'PurpleTrading-cTrader' },
   ],
   DXtrade: [
-    { broker: 'FTMO', server: 'FTMO-DXtrade-Live' },
+    { broker: 'FTMO', server: 'FTMO-DXtrade' },
     { broker: 'FundedNext', server: 'FundedNext-DXtrade' },
-    { broker: 'MyFundedFX', server: 'MyFundedFX-DXtrade' },
+    { broker: 'The5ers', server: 'The5ers-DXtrade' },
+    { broker: 'Goat Funded Trader', server: 'GoatFunded-DXtrade' },
+    { broker: 'AquaFunded', server: 'AquaFunded-DXtrade' },
+    { broker: 'MyFundedFX / Seacrest', server: 'MyFundedFX-DXtrade' },
+    { broker: 'Blue Guardian', server: 'BlueGuardian-DXtrade' },
+    { broker: 'E8 Markets', server: 'E8-DXtrade' },
+    { broker: 'FXIFY', server: 'FXIFY-DXtrade' },
+    { broker: 'Lark Funding', server: 'LarkFunding-DXtrade' },
+    { broker: 'Maven Trading', server: 'Maven-DXtrade' },
+  ],
+  TradeLocker: [
+    { broker: 'TradeLocker Live', server: 'TRADELOCKER-LIVE' },
+    { broker: 'TradeLocker Demo', server: 'TRADELOCKER-DEMO' },
+    { broker: 'FundedNext', server: 'FUNDEDNEXT' },
+    { broker: 'Goat Funded Trader', server: 'GOATFUNDED' },
+    { broker: 'AquaFunded', server: 'AQUAFUNDED' },
+    { broker: 'FunderPro', server: 'FUNDERPRO' },
+    { broker: 'HeroFX', server: 'HEROFX' },
+    { broker: 'GatesFX', server: 'GATESFX' },
   ],
   Tradovate: [
-    { broker: 'Tradovate', server: 'Tradovate-Live-CME' },
-    { broker: 'Apex Trader', server: 'Apex-Tradovate-Eval' },
+    { broker: 'Tradovate Live', server: 'Tradovate-Live-CME' },
+    { broker: 'Tradovate Demo', server: 'Tradovate-Demo' },
+    { broker: 'Apex Trader Funding', server: 'Apex-Tradovate-Eval' },
     { broker: 'Topstep', server: 'Topstep-Tradovate' },
+    { broker: 'Take Profit Trader', server: 'TakeProfit-Tradovate-Sim' },
+    { broker: 'MyFundedFutures', server: 'MyFundedFutures-Demo' },
+    { broker: 'Bulenox', server: 'Bulenox-Tradovate-Demo' },
   ],
   NinjaTrader: [
-    { broker: 'NinjaTrader', server: 'NinjaTrader-Continuum' },
-    { broker: 'Rithmic', server: 'Rithmic-Paper-CME' },
-    { broker: 'NinjaTrader', server: 'NinjaTrader-Live' },
+    { broker: 'NinjaTrader Brokerage', server: 'NinjaTrader-Continuum' },
+    { broker: 'Apex / Rithmic', server: 'Rithmic-Apex-CME' },
+    { broker: 'Topstep / Rithmic', server: 'Rithmic-Paper-CME' },
+    { broker: 'NinjaTrader Live', server: 'NinjaTrader-Live' },
   ],
-  TradingView: [{ broker: 'NexaCopier', server: 'NexaCopier-Webhook-Bridge' }],
+  TradingView: [{ broker: 'NexaCopier Cloud', server: 'NexaCopier-Webhook-Bridge' }],
   'LMAX Exchange': [
-    { broker: 'LMAX', server: 'LMAX-LD4-Live' },
-    { broker: 'LMAX', server: 'LMAX-NY4-FIX' },
+    { broker: 'LMAX Global LD4', server: 'LMAX-LD4-Live' },
+    { broker: 'LMAX Global NY4', server: 'LMAX-NY4-FIX' },
+    { broker: 'LMAX Global TY3', server: 'LMAX-TY3-Live' },
   ],
   FXCM: [
-    { broker: 'FXCM', server: 'FXCM-USDReal01' },
-    { broker: 'FXCM', server: 'FXCM-EURReal02' },
+    { broker: 'FXCM Live', server: 'FXCM-USDReal01' },
+    { broker: 'FXCM Demo', server: 'FXCM-USDDemo01' },
   ],
   Fortex: [
-    { broker: 'Fortex', server: 'Fortex-ECN-LD4' },
-    { broker: 'Fortex', server: 'Fortex-FIX-NY4' },
+    { broker: 'Fortex XForce LD4', server: 'Fortex-ECN-LD4' },
+    { broker: 'Fortex XForce NY4', server: 'Fortex-FIX-NY4' },
+    { broker: 'Fortex Demo', server: 'Fortex-Demo' },
   ],
 };
 
@@ -174,7 +213,10 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
   const [nickname, setNickname] = useState('');
   const [template, setTemplate] = useState('1.0x Lot Multiplier');
   const [multiplier, setMultiplier] = useState('1.0');
-  const [linkedMasterId, setLinkedMasterId] = useState(masters[0]?.id || '');
+  const [copyAllMasters, setCopyAllMasters] = useState(masters.length !== 1);
+  const [selectedMasterIds, setSelectedMasterIds] = useState<string[]>(
+    masters.length === 1 ? [masters[0].id] : []
+  );
   const [connecting, setConnecting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [upgradeRequired, setUpgradeRequired] = useState(false);
@@ -280,13 +322,37 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
 
   const isMaster = role === 'Master';
   const isOtherPlatform = platform !== 'MetaTrader 5' && platform !== 'MetaTrader 4';
+  const isTradingView = platform === 'TradingView';
+  const isBridgePlatform =
+    platform === 'cTrader' ||
+    platform === 'NinjaTrader' ||
+    platform === 'Fortex' ||
+    platform === 'LMAX Exchange' ||
+    platform === 'FXCM';
+  const availableExtraPlatforms = isMaster
+    ? EXTRA_PLATFORMS
+    : EXTRA_PLATFORMS.filter((p) => p.name !== 'TradingView');
 
   const handlePlatformChange = (nextPlatform: string) => {
     setPlatform(nextPlatform);
-    setBrokerServer('');
-    setSelectedBrokerName('');
+    if (nextPlatform === 'TradingView') {
+      setBrokerServer('NexaCopier-Webhook-Bridge');
+      setSelectedBrokerName('NexaCopier Cloud');
+      if (!loginId) setLoginId(`TV-${String(Date.now()).slice(-5)}`);
+    } else {
+      setBrokerServer('');
+      setSelectedBrokerName('');
+    }
     setServerQuery('');
     setServerItems(LOCAL_POPULAR_SERVERS[nextPlatform] || []);
+    setErrorMsg(null);
+  };
+
+  const toggleSlaveMaster = (id: string) => {
+    setCopyAllMasters(false);
+    setSelectedMasterIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
   };
 
   const handleSelectServer = (srv: string, broker = '') => {
@@ -298,12 +364,29 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!brokerServer.trim()) {
-      setErrorMsg('Please select or enter your broker server name.');
+    const effectiveServer = isTradingView
+      ? 'NexaCopier-Webhook-Bridge'
+      : brokerServer.trim();
+    const effectiveLogin = isTradingView
+      ? loginId.trim() || `TV-${String(Date.now()).slice(-5)}`
+      : loginId.trim();
+
+    if (!effectiveServer) {
+      setErrorMsg('Please select or enter your broker / prop-firm server name.');
       setServerDropdownOpen(true);
       return;
     }
-    if (!loginId.trim()) return;
+    if (!effectiveLogin) {
+      setErrorMsg('Please enter your account login / username.');
+      return;
+    }
+    if (!isMaster && !copyAllMasters && selectedMasterIds.length === 0 && masters.length > 0) {
+      setErrorMsg('Select at least one Master account or choose "All Active Masters".');
+      return;
+    }
+
+    const useAllMasters = copyAllMasters || selectedMasterIds.length === 0;
+    const parsedMult = Math.max(0.01, parseFloat(multiplier) || 1.0);
     setErrorMsg(null);
     setConnecting(true);
 
@@ -319,13 +402,14 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
           body: JSON.stringify({
             role,
             platform,
-            brokerServer: brokerServer.trim(),
-            loginId: loginId.trim(),
+            brokerServer: effectiveServer,
+            loginId: effectiveLogin,
             password,
             nickname: nickname.trim(),
-            template: isMaster ? undefined : template,
-            multiplier: isMaster ? undefined : parseFloat(multiplier) || 1.0,
-            masterId: isMaster ? undefined : linkedMasterId || masters[0]?.id,
+            template: isMaster ? undefined : `${parsedMult}x Lot Multiplier`,
+            multiplier: isMaster ? undefined : parsedMult,
+            masterId: isMaster ? undefined : useAllMasters ? 'ALL' : selectedMasterIds[0],
+            masterIds: isMaster ? undefined : useAllMasters ? [] : selectedMasterIds,
           }),
         });
         const json = await res.json();
@@ -346,34 +430,8 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
       }
     }
 
-    // Guest sandbox fallback
-    setTimeout(() => {
-      const startBalance = isMaster ? 100000 : 50000;
-      const newAccount: CockpitAccount = {
-        id: `${role.toLowerCase()}-${Date.now()}`,
-        nickname: nickname.trim() || `${platform} ${role} #${loginId.slice(-4)}`,
-        role,
-        platform,
-        brokerServer: brokerServer.trim(),
-        loginId: loginId.trim(),
-        currency: 'USD',
-        balance: startBalance,
-        credit: 0,
-        equity: startBalance,
-        freeMargin: startBalance * 0.96,
-        openTrades: 0,
-        template: isMaster ? undefined : template,
-        multiplier: isMaster ? undefined : parseFloat(multiplier) || 1.0,
-        masterId: isMaster ? undefined : linkedMasterId || masters[0]?.id,
-        plan: '7-Day Trial',
-        enabled: true,
-        status: 'Connected',
-        latencyMs: 9 + Math.floor(Math.random() * 5),
-      };
-      setConnecting(false);
-      onAccountAdded(newAccount, 'Added in local preview — sign in free for 7-day cloud persistence');
-      onClose();
-    }, 450);
+    setErrorMsg('Please sign in to connect live trading accounts.');
+    setConnecting(false);
   };
 
   return (
@@ -472,7 +530,7 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
                 }`}
               >
                 <option value="">More Platforms...</option>
-                {OTHER_PLATFORMS.map((p) => (
+                {availableExtraPlatforms.map((p) => (
                   <option key={p.id} value={p.name}>
                     {p.name}
                   </option>
@@ -481,10 +539,12 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
             </div>
           </div>
 
-          {/* 2. Trade-Copier Style Searchable Broker Server Dropdown */}
+          {/* 2. Searchable Broker / Prop-Firm Server Dropdown */}
+          {!isTradingView && (
           <div ref={dropdownRef} className="relative">
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-              2. Broker Server ({platform}) <span className="text-emerald-500">*</span>
+              2. {platform === 'DXtrade' ? 'Prop Firm / DXtrade Server or URL' : `Broker / Prop Firm Server (${platform})`}{' '}
+              <span className="text-emerald-500">*</span>
             </label>
 
             {/* Dropdown Trigger */}
@@ -611,35 +671,53 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
               </div>
             )}
           </div>
+          )}
 
           {/* 3. Account Login Number & Password */}
+          {!isTradingView && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-                3. Account Login <span className="text-emerald-500">*</span>
+                3.{' '}
+                {platform === 'TradeLocker'
+                  ? 'TradeLocker Email'
+                  : platform === 'DXtrade' || platform === 'Tradovate'
+                  ? `${platform} Username`
+                  : 'Account Login / ID'}{' '}
+                <span className="text-emerald-500">*</span>
               </label>
               <input
                 type="text"
                 required
                 value={loginId}
                 onChange={(e) => setLoginId(e.target.value)}
-                placeholder="e.g. 213891421"
+                placeholder={
+                  platform === 'TradeLocker'
+                    ? 'trader@email.com'
+                    : platform === 'DXtrade' || platform === 'Tradovate'
+                    ? 'Username or Account ID'
+                    : 'e.g. 213891421'
+                }
                 className="w-full rounded-xl bg-slate-50 dark:bg-[#070A0F] border border-slate-200 dark:border-white/15 focus:border-emerald-500 focus:outline-none px-4 py-2.5 text-sm font-mono text-slate-900 dark:text-white placeholder:text-slate-400"
               />
             </div>
 
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-                {isMaster ? '4. Password (Investor / Main)' : '4. Trader Password'}{' '}
-                <span className="text-emerald-500">*</span>
+                {isBridgePlatform
+                  ? '4. Password / API Token (Optional)'
+                  : isMaster
+                  ? '4. Password (Investor / Main)'
+                  : '4. Trader Password'}{' '}
+                {!isBridgePlatform && <span className="text-emerald-500">*</span>}
               </label>
               <div className="relative">
                 <input
                   type={showPassword ? 'text' : 'password'}
-                  required
+                  required={!isBridgePlatform}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••••••"
+                  placeholder={isBridgePlatform ? 'Optional (Bridge uses Token)' : '••••••••••••'}
                   className="w-full rounded-xl bg-slate-50 dark:bg-[#070A0F] border border-slate-200 dark:border-white/15 focus:border-emerald-500 focus:outline-none pl-4 pr-10 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400"
                 />
                 <button
@@ -653,6 +731,7 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
               </div>
             </div>
           </div>
+          )}
 
           {/* 4. Account Name (Optional — Currency removed, auto-detected from broker) */}
           <div>
@@ -670,34 +749,56 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
             />
           </div>
 
-          {/* Slave-Only Copy Template & Linked Master */}
+          {/* Slave-Only Copy Template & Flexible Linked Master(s) */}
           {!isMaster && (
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10 space-y-3">
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10 space-y-3.5">
               <div className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                Slave Copy Settings
+                Slave Copy &amp; Master Assignment (Editable Anytime)
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                    Copy From Master
-                  </label>
-                  <select
-                    value={linkedMasterId}
-                    onChange={(e) => setLinkedMasterId(e.target.value)}
-                    className="w-full rounded-xl bg-white dark:bg-[#070A0F] border border-slate-200 dark:border-white/15 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white"
-                  >
-                    {masters.length === 0 ? (
-                      <option value="">Default Master Group</option>
-                    ) : (
-                      masters.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.nickname} ({m.loginId})
-                        </option>
-                      ))
-                    )}
-                  </select>
-                </div>
 
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  Copy Trades From Master(s)
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCopyAllMasters(true);
+                      setSelectedMasterIds([]);
+                    }}
+                    className={`cursor-pointer px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                      copyAllMasters
+                        ? 'bg-emerald-500 text-slate-950 border-emerald-500'
+                        : 'bg-white dark:bg-[#070A0F] border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    All Active Masters ({masters.length})
+                  </button>
+                  {masters.map((m) => {
+                    const checked = !copyAllMasters && selectedMasterIds.includes(m.id);
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => toggleSlaveMaster(m.id)}
+                        className={`cursor-pointer px-3 py-1.5 rounded-xl text-xs font-bold border transition inline-flex items-center gap-1.5 ${
+                          checked
+                            ? 'bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-white dark:bg-[#070A0F] border-slate-200 dark:border-white/15 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {checked && <Check className="w-3.5 h-3.5 text-emerald-500" />}
+                        <span>
+                          {m.nickname} ({m.platform})
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
                     Risk Mode
@@ -711,19 +812,18 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
                     <option>0.5x Prop Safe</option>
                     <option>2.0x Scale Mode</option>
                     <option>Equity Ratio Auto</option>
-                    <option>Fixed 0.50 Lots</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                    Multiplier
+                    Lot Multiplier
                   </label>
                   <input
                     type="number"
-                    step="0.1"
-                    min="0.1"
-                    max="20"
+                    step="0.01"
+                    min="0.01"
+                    max="50"
                     value={multiplier}
                     onChange={(e) => setMultiplier(e.target.value)}
                     className="w-full rounded-xl bg-white dark:bg-[#070A0F] border border-slate-200 dark:border-white/15 px-3 py-2 text-xs font-mono font-bold text-slate-900 dark:text-white"
@@ -737,8 +837,23 @@ export const AddAccountModal: React.FC<AddAccountModalProps> = ({
           <div className="flex items-start gap-2.5 rounded-xl bg-emerald-500/8 border border-emerald-500/20 px-3.5 py-2.5 text-xs text-slate-600 dark:text-slate-300">
             <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
             <span>
-              Encrypted with <strong>AES-256</strong>. Account currency, balance, and equity sync
-              automatically once connected — no VPS required.
+              {isTradingView ? (
+                <>
+                  Generates a dedicated <strong>Live TradingView Webhook URL</strong> immediately on
+                  connect so every alert copies across all linked Slaves.
+                </>
+              ) : isBridgePlatform ? (
+                <>
+                  100% Real Live Connection — generates your encrypted <strong>AccountToken</strong>{' '}
+                  &amp; official <strong>{platform} Bridge Connector</strong> (no fake sandbox
+                  balance).
+                </>
+              ) : (
+                <>
+                  Encrypted with <strong>AES-256</strong>. Direct live broker authentication &amp;
+                  real-time balance/trade sync — no VPS required.
+                </>
+              )}
             </span>
           </div>
 
