@@ -11,6 +11,8 @@ import {
   HelpCircle,
   RefreshCw,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   X,
   Check,
   Plus,
@@ -97,9 +99,11 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  // Tabs & Search
+  // Tabs, Search & Pagination
   const [ordersTab, setOrdersTab] = useState<'Master' | 'Slave'>('Master');
   const [orderSearch, setOrderSearch] = useState('');
+  const [ordersPageSize, setOrdersPageSize] = useState<number>(10);
+  const [ordersPage, setOrdersPage] = useState<number>(1);
   const [mastersTab, setMastersTab] = useState<'accounts' | 'open'>('accounts');
   const [mastersSearch, setMastersSearch] = useState('');
   const [slavesTab, setSlavesTab] = useState<'accounts' | 'open'>('accounts');
@@ -179,6 +183,41 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
       return true;
     });
   }, [orders, ordersTab, orderSearch]);
+
+  const masterOrdersCount = useMemo(
+    () => orders.filter((o) => o.role === 'Master').length,
+    [orders]
+  );
+  const slaveOrdersCount = useMemo(
+    () => orders.filter((o) => o.role === 'Slave').length,
+    [orders]
+  );
+
+  useEffect(() => {
+    setOrdersPage(1);
+  }, [ordersTab, orderSearch, ordersPageSize]);
+
+  const totalOrderPages = Math.max(1, Math.ceil(filteredOrders.length / ordersPageSize));
+  const safeOrdersPage = Math.min(ordersPage, totalOrderPages);
+
+  const paginatedOrders = useMemo(() => {
+    const startIdx = (safeOrdersPage - 1) * ordersPageSize;
+    return filteredOrders.slice(startIdx, startIdx + ordersPageSize);
+  }, [filteredOrders, safeOrdersPage, ordersPageSize]);
+
+  const visiblePageNumbers = useMemo(() => {
+    if (totalOrderPages <= 7) {
+      return Array.from({ length: totalOrderPages }, (_, i) => i + 1);
+    }
+    const pages: (number | 'ellipsis-left' | 'ellipsis-right')[] = [1];
+    const start = Math.max(2, safeOrdersPage - 1);
+    const end = Math.min(totalOrderPages - 1, safeOrdersPage + 1);
+    if (start > 2) pages.push('ellipsis-left');
+    for (let p = start; p <= end; p++) pages.push(p);
+    if (end < totalOrderPages - 1) pages.push('ellipsis-right');
+    pages.push(totalOrderPages);
+    return pages;
+  }, [totalOrderPages, safeOrdersPage]);
 
   const filteredMasters = useMemo(() => {
     return masters.filter(
@@ -1533,24 +1572,52 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                   Last Copied Orders
                 </h2>
                 <div className="inline-flex rounded-xl bg-slate-100 dark:bg-white/5 p-1">
-                  {(['Master', 'Slave'] as const).map((tab) => (
-                    <button
-                      key={tab}
-                      type="button"
-                      onClick={() => setOrdersTab(tab)}
-                      className={`cursor-pointer px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
-                        ordersTab === tab
-                          ? 'bg-white dark:bg-emerald-500 text-slate-900 dark:text-slate-950 shadow-xs'
-                          : 'text-slate-500 dark:text-slate-400'
-                      }`}
-                    >
-                      {tab}s
-                    </button>
-                  ))}
+                  {(['Master', 'Slave'] as const).map((tab) => {
+                    const count = tab === 'Master' ? masterOrdersCount : slaveOrdersCount;
+                    return (
+                      <button
+                        key={tab}
+                        type="button"
+                        onClick={() => setOrdersTab(tab)}
+                        className={`cursor-pointer px-3.5 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center gap-1.5 ${
+                          ordersTab === tab
+                            ? 'bg-white dark:bg-emerald-500 text-slate-900 dark:text-slate-950 shadow-xs'
+                            : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        <span>{tab}s</span>
+                        <span
+                          className={`px-1.5 py-0.2 rounded-md text-[10px] font-mono ${
+                            ordersTab === tab
+                              ? 'bg-slate-900/10 dark:bg-slate-950/20'
+                              : 'bg-slate-200/70 dark:bg-white/10'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
+                <div className="inline-flex items-center gap-1.5 rounded-xl bg-slate-50 dark:bg-[#080C10] border border-slate-200 dark:border-white/10 px-2.5 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 shrink-0">
+                  <span className="text-slate-400">Show</span>
+                  <select
+                    value={ordersPageSize}
+                    onChange={(e) => setOrdersPageSize(Number(e.target.value) || 10)}
+                    aria-label="Orders per page"
+                    className="cursor-pointer bg-transparent font-mono font-bold text-slate-900 dark:text-white focus:outline-none"
+                  >
+                    {[10, 20, 50, 100].map((sz) => (
+                      <option key={sz} value={sz} className="bg-white dark:bg-[#0D131A]">
+                        {sz}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 <div className="relative flex-1 sm:flex-initial">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
@@ -1598,7 +1665,7 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                       </td>
                     </tr>
                   ) : (
-                    filteredOrders.map((ord) => (
+                    paginatedOrders.map((ord) => (
                       <tr key={ord.id} className="hover:bg-slate-50/80 dark:hover:bg-white/[0.02]">
                         <td className="py-4 px-6 font-mono text-xs text-slate-500 whitespace-nowrap">
                           {ord.dateTime}
@@ -1621,7 +1688,15 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                         <td className="py-4 px-4 font-mono">{ord.amount.toFixed(2)}</td>
                         <td className="py-4 px-4 font-mono">{ord.price}</td>
                         <td className="py-4 px-6 text-right">
-                          <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                          <span
+                            className={`px-3 py-1 rounded-full text-xs font-bold ${
+                              ord.status === 'Failed'
+                                ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                                : ord.status === 'Pending'
+                                ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
+                                : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                            }`}
+                          >
                             {ord.status}
                           </span>
                         </td>
@@ -1631,6 +1706,92 @@ export const CockpitView: React.FC<CockpitViewProps> = ({
                 </tbody>
               </table>
             </div>
+
+            {/* Pagination Footer Bar (10 / 20 / 50 / 100 per page + Prev / Page Numbers / Next) */}
+            {filteredOrders.length > 0 && (
+              <div className="px-4 sm:px-6 py-3.5 border-t border-slate-200/70 dark:border-white/8 bg-slate-50/50 dark:bg-white/[0.015] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+                <div className="flex flex-wrap items-center gap-3 text-slate-500 dark:text-slate-400">
+                  <span>
+                    Showing{' '}
+                    <strong className="font-mono text-slate-900 dark:text-white">
+                      {(safeOrdersPage - 1) * ordersPageSize + 1}–
+                      {Math.min(safeOrdersPage * ordersPageSize, filteredOrders.length)}
+                    </strong>{' '}
+                    of{' '}
+                    <strong className="font-mono text-slate-900 dark:text-white">
+                      {filteredOrders.length}
+                    </strong>{' '}
+                    {ordersTab} orders
+                  </span>
+
+                  <div className="inline-flex items-center gap-1 rounded-lg bg-white dark:bg-[#080C10] border border-slate-200 dark:border-white/10 p-0.5">
+                    {[10, 20, 50, 100].map((sz) => (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => setOrdersPageSize(sz)}
+                        className={`cursor-pointer px-2 py-1 rounded-md font-mono font-bold transition ${
+                          ordersPageSize === sz
+                            ? 'bg-emerald-500 text-slate-950'
+                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        {sz}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safeOrdersPage <= 1}
+                    onClick={() => setOrdersPage((p) => Math.max(1, p - 1))}
+                    className="cursor-pointer inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white dark:bg-[#080C10] border border-slate-200 dark:border-white/10 font-bold text-slate-700 dark:text-slate-200 hover:border-emerald-500/40 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <span>Prev</span>
+                  </button>
+
+                  <div className="hidden xs:flex sm:flex items-center gap-1">
+                    {visiblePageNumbers.map((item) =>
+                      typeof item === 'string' ? (
+                        <span key={item} className="px-1.5 text-slate-400 font-mono">
+                          …
+                        </span>
+                      ) : (
+                        <button
+                          key={item}
+                          type="button"
+                          onClick={() => setOrdersPage(item)}
+                          className={`cursor-pointer min-w-[30px] h-[30px] px-2 rounded-xl font-mono font-bold border transition ${
+                            safeOrdersPage === item
+                              ? 'bg-emerald-500 border-emerald-500 text-slate-950 shadow-xs'
+                              : 'bg-white dark:bg-[#080C10] border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:border-emerald-500/40'
+                          }`}
+                        >
+                          {item}
+                        </button>
+                      )
+                    )}
+                  </div>
+
+                  <span className="sm:hidden px-2 font-mono font-bold text-slate-700 dark:text-slate-300">
+                    {safeOrdersPage} / {totalOrderPages}
+                  </span>
+
+                  <button
+                    type="button"
+                    disabled={safeOrdersPage >= totalOrderPages}
+                    onClick={() => setOrdersPage((p) => Math.min(totalOrderPages, p + 1))}
+                    className="cursor-pointer inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white dark:bg-[#080C10] border border-slate-200 dark:border-white/10 font-bold text-slate-700 dark:text-slate-200 hover:border-emerald-500/40 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                  >
+                    <span>Next</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
           )}
         </main>

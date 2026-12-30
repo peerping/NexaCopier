@@ -251,7 +251,7 @@ function fanOutMasterOpen(db, masterAcc, pos, masterLatencyMs = 8) {
     }
   }
 
-  if (db.orders.length > 200) db.orders = db.orders.slice(0, 200);
+  if (db.orders.length > 1000) db.orders = db.orders.slice(0, 1000);
 }
 
 function fanOutMasterClose(db, masterAcc, oldPos) {
@@ -699,7 +699,7 @@ const server = http.createServer(async (req, res) => {
 
       acc.livePositions = incomingPositions;
       // Trim orders log to last 200 entries
-      if (db.orders.length > 200) db.orders = db.orders.slice(0, 200);
+      if (db.orders.length > 1000) db.orders = db.orders.slice(0, 1000);
 
       // Collect pending commands if this is a Slave EA
       const commands =

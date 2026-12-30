@@ -201,7 +201,7 @@ function readDbFromDisk() {
     });
 
   const orders = sqliteDb
-    .prepare('SELECT * FROM orders ORDER BY rowid DESC LIMIT 200')
+    .prepare('SELECT * FROM orders ORDER BY rowid DESC LIMIT 1000')
     .all();
 
   return {
@@ -310,7 +310,7 @@ function writeDbToDisk(db) {
         action, symbol, amount, notionalUsd, price, sl, tp, pnlUsd, latencyMs, status
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    for (const o of [...(db.orders || [])].slice(0, 200).reverse()) {
+    for (const o of [...(db.orders || [])].slice(0, 1000).reverse()) {
       insOrd.run(
         String(o.id),
         o.commandId || null,
