@@ -24,6 +24,9 @@ const BASE_URL = 'https://nexacopier.com';
 const solutions = JSON.parse(
   fs.readFileSync(path.join(ROOT, 'src', 'data', 'seoSolutions.json'), 'utf8')
 );
+const supportedPlatforms = JSON.parse(
+  fs.readFileSync(path.join(ROOT, 'src', 'data', 'supportedPlatformsSeo.json'), 'utf8')
+);
 const blogPosts = (Array.isArray(SEED_DATA.blog) ? SEED_DATA.blog : []).filter(
   (p) => p.status !== 'draft'
 );
@@ -136,16 +139,124 @@ function renderNavLinksHtml() {
   const solLinks = solutions
     .map((s) => `<li><a href="/${esc(s.slug)}">${esc(s.title)}</a></li>`)
     .join('');
+  const platLinks = supportedPlatforms
+    .map(
+      (p) =>
+        `<li><a href="/supported-platforms/${esc(p.slug)}">${esc(p.cardHeading)} (${esc(
+          p.avgLatency
+        )})</a></li>`
+    )
+    .join('');
   const blogLinks = blogPosts
     .map((b) => `<li><a href="/blog/${esc(b.slug)}">${esc(b.title)}</a></li>`)
     .join('');
   return `
-    <nav aria-label="NexaCopier Solutions and Guides">
+    <nav aria-label="NexaCopier Solutions, Platforms and Guides">
+      <h2>Supported Trading Platforms</h2>
+      <ul><li><a href="/supported-platforms">All 11 Supported Trading Platforms &amp; Brokers</a></li>${platLinks}</ul>
       <h2>Cloud Trade Copier Solutions</h2>
       <ul>${solLinks}</ul>
       <h2>Trade Copying Engineering Guides</h2>
       <ul><li><a href="/blog">All NexaCopier Blog Guides</a></li>${blogLinks}</ul>
     </nav>`;
+}
+
+const HUB_FAQS = [
+  {
+    q: 'Which trading platforms can NexaCopier copy trades between simultaneously?',
+    a: 'NexaCopier supports cross-platform cloud trade copying across 11 major platforms: MetaTrader 4 (MT4), MetaTrader 5 (MT5), Spotware cTrader, Devexperts DXtrade, TradeLocker, Tradovate, NinjaTrader 8, TradingView Webhooks, Fortex XForce, FXCM Trading Station, and LMAX Global.',
+  },
+  {
+    q: 'Do I need a Windows VPS or local Expert Advisor (.ex4/.ex5) to copy MT4, MT5, DXtrade, or Tradovate?',
+    a: 'No. NexaCopier connects to MT5, MT4, DXtrade, TradeLocker, Tradovate, and TradingView 100% from our 24/7 cloud infrastructure with zero Windows VPS and zero local Expert Advisor files.',
+  },
+  {
+    q: 'What if my broker or prop firm server is not yet listed in the NexaCopier Cockpit?',
+    a: 'NexaCopier pre-indexes over 2,500 global broker and prop firm servers, allows instant custom server entry directly inside the Add Account modal, and adds any new broker server on demand at support@nexacopier.com free of charge.',
+  },
+  {
+    q: 'How does NexaCopier handle different symbol names like XAUUSD, XAUUSDm, GOLD.pro, and CME GC Futures?',
+    a: 'NexaCopier includes built-in Automatic Symbol Suffix & Asset Normalization that maps broker suffixes (EURUSD ↔ EURUSDm ↔ EURUSD.raw, XAUUSD ↔ GOLD.pro) and CFD-to-Futures tickers (NAS100 ↔ NQ/MNQ, US500 ↔ ES/MES, XAUUSD ↔ GC/MGC) automatically.',
+  },
+];
+
+function renderSupportedPlatformsHubHtml() {
+  const cards = supportedPlatforms
+    .map(
+      (p) =>
+        `<article><h2><a href="/supported-platforms/${esc(p.slug)}">${esc(
+          p.cardHeading
+        )}</a></h2><p>${esc(p.cardSummary)}</p><p>${esc(p.directAnswer)}</p></article>`
+    )
+    .join('');
+  const rows = supportedPlatforms
+    .map(
+      (p) =>
+        `<tr><td><a href="/supported-platforms/${esc(p.slug)}">${esc(p.name)}</a></td><td>${esc(
+          p.rolesSupported
+        )}</td><td>${esc(p.avgLatency)}</td><td>${esc(p.connectionMethod)}</td><td>${esc(
+          p.markets
+        )}</td></tr>`
+    )
+    .join('');
+  const faqs = HUB_FAQS.map(
+    (f) => `<div class="geo-faq-item"><h3>${esc(f.q)}</h3><p>${esc(f.a)}</p></div>`
+  ).join('');
+
+  return `<main style="max-width:960px;margin:0 auto;padding:32px 20px;font-family:system-ui,sans-serif;line-height:1.65;">
+    <nav aria-label="Breadcrumb"><a href="/">Home</a> / <span>Supported Trading Platforms</span></nav>
+    <h1>Copy Trades Across Multiple Trading Platforms</h1>
+    <p class="geo-direct-answer"><strong>NexaCopier</strong> is a 100% cloud-hosted cross-platform Trade Copier that synchronizes trades in 9–18 milliseconds between 2,500+ brokers and prop firms worldwide across MetaTrader 4 (MT4), MetaTrader 5 (MT5), cTrader, DXtrade, TradeLocker, Tradovate, NinjaTrader 8, TradingView, Fortex, FXCM, and LMAX—requiring zero Windows VPS hosting.</p>
+    <p><em>NexaCopier is compatible with the listed trading platforms but does not directly provide them (<a href="/trademarks-disclaimer">read trademarks disclaimers</a>).</em></p>
+    <section>${cards}</section>
+    <section>
+      <h2>2027 Cross-Platform Cloud Trade Copier Compatibility Matrix</h2>
+      <table>
+        <thead><tr><th>Trading Platform</th><th>Supported Roles</th><th>Avg Cloud Sync</th><th>Connection Method</th><th>Primary Markets</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </section>
+    <section><h2>Supported Platforms — Frequently Asked Questions</h2>${faqs}</section>
+    ${renderNavLinksHtml()}
+  </main>`;
+}
+
+function renderSupportedPlatformDetailHtml(plat) {
+  const routes = (plat.copyRoutes || []).map((r) => `<li>${esc(r)}</li>`).join('');
+  const brokers = (plat.popularBrokers || []).map((b) => `<li>${esc(b)}</li>`).join('');
+  const specs = (plat.specRows || [])
+    .map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`)
+    .join('');
+  const faqs = (plat.faqs || [])
+    .map((f) => `<div class="geo-faq-item"><h3>${esc(f.q)}</h3><p>${esc(f.a)}</p></div>`)
+    .join('');
+
+  return `<main style="max-width:960px;margin:0 auto;padding:32px 20px;font-family:system-ui,sans-serif;line-height:1.65;">
+    <nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/supported-platforms">Supported Platforms</a> / <span>${esc(
+      plat.copierTitle
+    )}</span></nav>
+    <article>
+      <h1>${esc(plat.copierTitle)}</h1>
+      <p>${esc(plat.heroSubtitle)}</p>
+      <h2>${esc(plat.cardHeading)}</h2>
+      <p>${esc(plat.cardSummary)}</p>
+      <p class="geo-direct-answer">${esc(plat.directAnswer)}</p>
+      <section><h2>Supported ${esc(plat.shortName)} Copy Combinations</h2><ul>${routes}</ul></section>
+      <section><h2>Popular ${esc(plat.shortName)} Brokers &amp; Prop Firms</h2><ul>${brokers}</ul></section>
+      <section>
+        <h2>${esc(plat.name)} Cloud Copier — Technical Specifications</h2>
+        <table><thead><tr><th>Capability</th><th>NexaCopier Cloud Specification</th></tr></thead><tbody>${specs}</tbody></table>
+      </section>
+      <section>
+        <h2>Your broker is not yet listed in the NexaCopier Cloud Cockpit?</h2>
+        <p>Type any custom server name directly inside the Add Account modal or contact <a href="mailto:support@nexacopier.com">support@nexacopier.com</a> with: (1) Platform technology (${esc(
+          plat.brokerTechExample
+        )}), (2) Exact broker server name or trading URL, and (3) A test login ID &amp; Investor/temporary password for instant cloud server indexing.</p>
+      </section>
+      <section><h2>${esc(plat.copierTitle)} — Frequently Asked Questions</h2>${faqs}</section>
+    </article>
+    ${renderNavLinksHtml()}
+  </main>`;
 }
 
 function renderHomeBodyHtml() {
@@ -339,6 +450,132 @@ function main() {
       ogImage: `${BASE_URL}/og-image.jpg?v=2`,
       extraJsonLd: ld,
       bodyHtml: renderSolutionBodyHtml(sol),
+    });
+    generatedCount++;
+  }
+
+  // 2B. Pre-render /supported-platforms Hub + All 11 Individual /supported-platforms/:slug SEO+GEO Pages
+  const hubCanonical = `${BASE_URL}/supported-platforms`;
+  const hubLd = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'CollectionPage',
+        name: 'Supported Trading Platforms & Brokers — NexaCopier Cloud Trade Copier',
+        description:
+          'Copy trades across 11+ trading platforms and 2,500+ brokers in 9–18ms: MetaTrader 4, MetaTrader 5, cTrader, DXtrade, TradeLocker, Tradovate, NinjaTrader, TradingView, Fortex, FXCM & LMAX.',
+        url: hubCanonical,
+        inLanguage: 'en-US',
+        isPartOf: { '@id': `${BASE_URL}/#website` },
+        about: { '@id': `${BASE_URL}/#software` },
+        speakable: {
+          '@type': 'SpeakableSpecification',
+          cssSelector: ['.geo-direct-answer', '.geo-faq-item'],
+        },
+        mainEntity: {
+          '@type': 'ItemList',
+          numberOfItems: supportedPlatforms.length,
+          itemListElement: supportedPlatforms.map((plat, idx) => ({
+            '@type': 'ListItem',
+            position: idx + 1,
+            name: plat.cardHeading,
+            url: `${BASE_URL}/supported-platforms/${plat.slug}`,
+          })),
+        },
+      },
+      {
+        '@type': 'FAQPage',
+        mainEntity: HUB_FAQS.map((f) => ({
+          '@type': 'Question',
+          name: f.q,
+          acceptedAnswer: { '@type': 'Answer', text: f.a },
+        })),
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${BASE_URL}/` },
+          {
+            '@type': 'ListItem',
+            position: 2,
+            name: 'Supported Trading Platforms',
+            item: hubCanonical,
+          },
+        ],
+      },
+    ],
+  };
+
+  writeBothVariants(cleanTemplate, '/supported-platforms', {
+    title:
+      'Supported Trading Platforms & Brokers — Copy Trades Across MT4, MT5, cTrader, DXtrade, Tradovate & More | NexaCopier',
+    description:
+      'Copy trades across 11+ trading platforms and 2,500+ brokers in 9–18ms: MetaTrader 4, MetaTrader 5, cTrader, DXtrade, TradeLocker, Tradovate, NinjaTrader, TradingView, Fortex, FXCM & LMAX.',
+    canonical: hubCanonical,
+    ogImage: `${BASE_URL}/og-image.jpg?v=2`,
+    extraJsonLd: hubLd,
+    bodyHtml: renderSupportedPlatformsHubHtml(),
+  });
+  generatedCount++;
+
+  for (const plat of supportedPlatforms) {
+    const platCanonical = `${BASE_URL}/supported-platforms/${plat.slug}`;
+    const platLd = {
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'TechArticle',
+          headline: plat.seoTitle,
+          description: plat.metaDescription,
+          image: `${BASE_URL}/og-image.jpg?v=2`,
+          datePublished: '2026-12-28',
+          dateModified: '2027-01-02',
+          inLanguage: 'en-US',
+          author: { '@id': `${BASE_URL}/#organization` },
+          publisher: { '@id': `${BASE_URL}/#organization` },
+          about: { '@id': `${BASE_URL}/#software` },
+          speakable: {
+            '@type': 'SpeakableSpecification',
+            cssSelector: ['.geo-direct-answer', '.geo-faq-item'],
+          },
+          mainEntityOfPage: platCanonical,
+        },
+        {
+          '@type': 'FAQPage',
+          mainEntity: (plat.faqs || []).map((f) => ({
+            '@type': 'Question',
+            name: f.q,
+            acceptedAnswer: { '@type': 'Answer', text: f.a },
+          })),
+        },
+        {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: `${BASE_URL}/` },
+            {
+              '@type': 'ListItem',
+              position: 2,
+              name: 'Supported Trading Platforms',
+              item: hubCanonical,
+            },
+            {
+              '@type': 'ListItem',
+              position: 3,
+              name: plat.copierTitle,
+              item: platCanonical,
+            },
+          ],
+        },
+      ],
+    };
+
+    writeBothVariants(cleanTemplate, `/supported-platforms/${plat.slug}`, {
+      title: `${plat.seoTitle} | NexaCopier`,
+      description: plat.metaDescription,
+      canonical: platCanonical,
+      ogImage: `${BASE_URL}/og-image.jpg?v=2`,
+      extraJsonLd: platLd,
+      bodyHtml: renderSupportedPlatformDetailHtml(plat),
     });
     generatedCount++;
   }

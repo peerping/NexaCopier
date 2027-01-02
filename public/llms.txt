@@ -16,6 +16,21 @@
 - [TradingView to MT5, MT4 & Tradovate Webhook Copier](https://nexacopier.com/tradingview-to-mt5-mt4-copier): 24/7 cloud HTTPS webhook listener converting Pine Script and TradingView alerts into live multi-account broker orders in under 25ms.
 - [Cloud Trade Copier vs. Windows VPS EA Copier (2026 Benchmark)](https://nexacopier.com/cloud-trade-copier-vs-vps-copier): Latency, reliability, and total-cost comparison between direct cloud socket copying ($19/mo, 12ms) and Windows VPS EA setups ($65+/mo, 200ms+).
 
+## Supported Platforms
+
+- [Supported Trading Platforms & Brokers Directory](https://nexacopier.com/supported-platforms): Cross-platform compatibility matrix across 11+ trading platforms and 2,500+ global brokers and prop firms.
+- [MetaTrader 4 (MT4) Trade Copier](https://nexacopier.com/supported-platforms/mt4-trade-copier): Cloud MT4 copier supporting 2,000+ MT4 brokers, Investor Password Masters, mobile MT4 sync, and MT4 ↔ MT5 replication in 11–16ms.
+- [MetaTrader 5 (MT5) Trade Copier](https://nexacopier.com/supported-platforms/mt5-trade-copier): Direct-socket MT5 cloud copier (9–15ms) with automatic IOC/FOK/Return ECN filling negotiation across 2,500+ MT5 servers.
+- [cTrader Trade Copier](https://nexacopier.com/supported-platforms/ctrader-trade-copier): Spotware cTrader bidirectional cloud copier connecting FTMO, IC Markets, and Pepperstone cTrader accounts with MT5, MT4, and DXtrade.
+- [DXtrade Trade Copier](https://nexacopier.com/supported-platforms/dxtrade-trade-copier): Direct cloud API copier for Devexperts DXtrade prop firms with custom portal URL support and zero browser extensions.
+- [TradeLocker Trade Copier](https://nexacopier.com/supported-platforms/tradelocker-trade-copier): 24/7 direct cloud copier for TradeLocker Live and Demo prop firm accounts across MT5, MT4, and TradingView.
+- [Tradovate Trade Copier](https://nexacopier.com/supported-platforms/tradovate-trade-copier): Cloud CME Futures copier for Apex, Topstep, and Tradovate with automatic XAUUSD↔GC and NAS100↔NQ symbol translation.
+- [NinjaTrader 8 Trade Copier](https://nexacopier.com/supported-platforms/ninjatrader-trade-copier): Official NinjaScript 8 AddOn connecting Rithmic and Continuum accounts with Tradovate, MT5, MT4, and DXtrade.
+- [TradingView Trade Copier](https://nexacopier.com/supported-platforms/tradingview-trade-copier): Encrypted 24/7 HTTPS cloud webhook bridge converting Pine Script and chart alerts into live multi-account executions in under 25ms.
+- [Fortex Trade Copier](https://nexacopier.com/supported-platforms/fortex-trade-copier): Institutional Fortex XForce NY4/LD4 ECN synchronization with retail and prop MT4/MT5 follower accounts.
+- [FXCM Trade Copier](https://nexacopier.com/supported-platforms/fxcm-trade-copier): FXCM Trading Station Live and Demo cloud bridge with automatic slash-symbol and K-lot unit normalization.
+- [LMAX Trade Copier](https://nexacopier.com/supported-platforms/lmax-trade-copier): Institutional LMAX Global (LD4/NY4/TY3) central limit order book replication to up to 30 simultaneous follower accounts.
+
 ## Blog
 
 - [NexaCopier Engineering & Trading Blog](https://nexacopier.com/blog): Practical tutorials on multi-account trade copying, cross-broker symbol mapping, and prop firm risk management.

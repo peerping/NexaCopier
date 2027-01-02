@@ -293,10 +293,14 @@ export function rebuildPublishedBlogSeoArtifacts(allBlogPosts) {
     const published = (allBlogPosts || []).filter((p) => p.status !== 'draft');
     const todayIso = new Date().toISOString().slice(0, 10);
 
-    // 1. Rebuild sitemap.xml dynamically with ONLY published blog posts
+    // 1. Rebuild sitemap.xml dynamically with ONLY published blog posts + all Solution & Supported Platform pages
     const solutionsPath = path.join(ROOT_DIR, 'src', 'data', 'seoSolutions.json');
     const solutions = fs.existsSync(solutionsPath)
       ? JSON.parse(fs.readFileSync(solutionsPath, 'utf8'))
+      : [];
+    const platformsPath = path.join(ROOT_DIR, 'src', 'data', 'supportedPlatformsSeo.json');
+    const supportedPlatforms = fs.existsSync(platformsPath)
+      ? JSON.parse(fs.readFileSync(platformsPath, 'utf8'))
       : [];
 
     const solEntries = solutions
@@ -306,6 +310,17 @@ export function rebuildPublishedBlogSeoArtifacts(allBlogPosts) {
     <lastmod>${todayIso}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
+  </url>`
+      )
+      .join('\n');
+
+    const platEntries = supportedPlatforms
+      .map(
+        (p) => `  <url>
+    <loc>${BASE_URL}/supported-platforms/${esc(p.slug)}</loc>
+    <lastmod>${todayIso}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>`
       )
       .join('\n');
@@ -347,6 +362,15 @@ export function rebuildPublishedBlogSeoArtifacts(allBlogPosts) {
 
   <!-- High-Intent USA & Global Cloud Trade Copier Solution Pillar Pages -->
 ${solEntries}
+
+  <!-- Supported Trading Platforms Hub & 11 Individual Platform SEO/GEO Pages -->
+  <url>
+    <loc>${BASE_URL}/supported-platforms</loc>
+    <lastmod>${todayIso}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.95</priority>
+  </url>
+${platEntries}
 
   <!-- Published Engineering & Trade Copying Blog Guides -->
   <url>

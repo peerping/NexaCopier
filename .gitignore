@@ -10,5 +10,6 @@ server/*.db
 server/*.db-wal
 server/*.db-shm
 youtube-video/
+facebook-ads/
 server/mt5-direct/nexa-mt5-direct
 server/mt5-direct/go.sum

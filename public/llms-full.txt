@@ -2,7 +2,7 @@
 
 > NexaCopier (https://nexacopier.com) is a 100% cloud-hosted multi-platform trade copier SaaS that mirrors trades from one or more Master accounts to up to 30+ simultaneous Slave accounts in 9–18 milliseconds across MetaTrader 5 (MT5), MetaTrader 4 (MT4), cTrader, DXtrade, Tradovate, NinjaTrader, Fortex, and TradingView webhooks—with zero Windows VPS and zero Expert Advisor (EA) installation required.
 
-Last Updated: 2026-12-28
+Last Updated: 2027-01-02
 Canonical Domain: https://nexacopier.com
 Primary Geographic Audience: United States (US) and Worldwide English-speaking traders (`en-US`)
 
@@ -43,6 +43,21 @@ NexaCopier is a cloud-native trade copier platform built for US and internationa
 ### E. TradingView to MT5, MT4, Tradovate & DXtrade Webhook Copier
 - **URL:** https://nexacopier.com/tradingview-to-mt5-mt4-copier
 - **Summary:** Converts TradingView Pine Script strategy alerts and chart webhooks into live market or pending orders across up to 30 connected accounts in `<25ms`. Runs 24/7 via HTTPS cloud webhooks with no Chrome extensions and no local desktop listener required.
+
+### F. Dedicated Supported Trading Platforms & On-Demand Broker Directory (11 Platforms)
+- **Hub URL:** https://nexacopier.com/supported-platforms
+- **Individual Platform Specifications:**
+  1. **MetaTrader 4 (MT4):** https://nexacopier.com/supported-platforms/mt4-trade-copier (`11–16ms`, Master & Slave, 2,000+ brokers + custom server entry)
+  2. **MetaTrader 5 (MT5):** https://nexacopier.com/supported-platforms/mt5-trade-copier (`9–15ms` direct Go socket, auto IOC/FOK/Return ECN filling negotiation, 2,500+ servers)
+  3. **Spotware cTrader:** https://nexacopier.com/supported-platforms/ctrader-trade-copier (`10–18ms`, Master & Slave via encrypted token + official `NexaCopierCTraderBot.cs`)
+  4. **Devexperts DXtrade:** https://nexacopier.com/supported-platforms/dxtrade-trade-copier (`12–22ms`, 100% direct cloud API, supports any custom prop-firm DXtrade portal URL)
+  5. **TradeLocker:** https://nexacopier.com/supported-platforms/tradelocker-trade-copier (`14–24ms`, 100% direct cloud Live & Demo prop-firm API)
+  6. **Tradovate CME Futures:** https://nexacopier.com/supported-platforms/tradovate-trade-copier (`11–19ms`, direct cloud API with CFD-to-Futures `NAS100↔NQ/MNQ`, `US500↔ES/MES`, `XAUUSD↔GC/MGC` normalization)
+  7. **NinjaTrader 8:** https://nexacopier.com/supported-platforms/ninjatrader-trade-copier (`11–18ms`, Rithmic & Continuum via official `NexaCopierNinjaBridge.cs`)
+  8. **TradingView Webhooks:** https://nexacopier.com/supported-platforms/tradingview-trade-copier (`15–25ms`, 24/7 HTTPS cloud webhook listener -> up to 30 Slaves)
+  9. **Fortex XForce:** https://nexacopier.com/supported-platforms/fortex-trade-copier (`10–18ms`, NY4/LD4 institutional ECN bridge)
+  10. **FXCM Trading Station:** https://nexacopier.com/supported-platforms/fxcm-trade-copier (`12–20ms`, slash-symbol & K-lot unit auto-conversion)
+  11. **LMAX Exchange / LMAX Global:** https://nexacopier.com/supported-platforms/lmax-trade-copier (`9–16ms`, LD4/NY4/TY3 institutional central limit order book bridge)
 
 ---
 

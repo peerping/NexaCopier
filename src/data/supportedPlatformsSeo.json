@@ -1,0 +1,554 @@
+[
+  {
+    "id": "mt4",
+    "slug": "mt4-trade-copier",
+    "name": "MetaTrader 4",
+    "shortName": "MT4",
+    "copierTitle": "MT4 Trade Copier",
+    "cardHeading": "MetaTrader 4 Trade Copier",
+    "logoUrl": "/logos/mt4.webp",
+    "seoTitle": "MT4 Trade Copier — Copy MetaTrader 4 Trades Across All Brokers in 12ms (No VPS)",
+    "metaDescription": "All MT4 brokers supported! Copy trades from MT4 to MT4, MT5, cTrader, DXtrade & Tradovate in 12ms from the cloud. Zero Windows VPS, Zero EA files, 7-Day Free Trial.",
+    "heroSubtitle": "All MT4 brokers & prop firms are supported! NexaCopier connects to 2,000+ MetaTrader 4 servers worldwide, and we can add any custom MT4 broker server on demand at any time.",
+    "cardSummary": "MetaTrader 4 (MT4) is the world's most widely adopted electronic Forex and CFD trading platform. Released by MetaQuotes Software in 2005, MT4 powers thousands of retail brokers and funded prop accounts globally.",
+    "directAnswer": "The NexaCopier MT4 Trade Copier is a 100% cloud-hosted trade replication engine that copies market and pending orders from or to any MetaTrader 4 (MT4) account in 11–16 milliseconds without a Windows VPS or local .ex4 Expert Advisor files. Traders can connect an MT4 account as either a Master signal source (including via Read-Only Investor Password) or a Slave follower account, synchronizing entries, Stop-Loss, Take-Profit, and partial closes bidirectionally between MT4 to MT4, MT4 to MT5, MT5 to MT4, cTrader, DXtrade, TradeLocker, and Tradovate across 2,000+ global broker servers.",
+    "rolesSupported": "Master & Slave (Bidirectional)",
+    "avgLatency": "11–16 ms",
+    "connectionMethod": "Direct Cloud Session (Zero VPS / No Local EA Needed)",
+    "markets": "Forex, Gold (XAUUSD), Indices, Commodities, Crypto CFDs",
+    "popularBrokers": [
+      "Vantage Markets (Live & Demo)",
+      "XM Global",
+      "OctaFX",
+      "Exness",
+      "IC Markets",
+      "Pepperstone",
+      "RoboForex",
+      "JustMarkets",
+      "Valetax",
+      "FTMO",
+      "HFM (HotForex)",
+      "FBS & FP Markets"
+    ],
+    "copyRoutes": [
+      "MT4 Master → Unlimited MT4 Slaves",
+      "MT4 Master → MT5 Slaves (32-bit Ticket to 64-bit Position Sync)",
+      "MT5 Master → MT4 Slaves",
+      "TradingView Alerts → MT4 Slaves",
+      "MT4 Master → cTrader, DXtrade, TradeLocker & Tradovate Slaves",
+      "Mobile MT4 App (iOS/Android) → All Cloud Slaves 24/7"
+    ],
+    "specRows": [
+      ["Supported Account Roles", "Master Signal Source (Main or Read-Only Investor Password) & Slave Follower"],
+      ["Average Cloud Replication Speed", "11–16 milliseconds across NY4, LD4, and Equinix cloud routing"],
+      ["Windows VPS or Desktop Terminal Required", "No — 100% hosted in the NexaCopier 24/7 browser cockpit"],
+      ["Broker Symbol Suffix Mapping", "Automatic (e.g., XAUUSD ↔ XAUUSDm ↔ GOLD.pro ↔ XAUUSD.raw)"],
+      ["Position Sizing & Risk Modes", "Lot Multiplier, Fixed Lot, Equity Ratio Auto-Scale & Max Daily Drawdown Guard"],
+      ["Order & Lifecycle Coverage", "Market Orders, Limit/Stop Pending Orders, SL/TP Modifications & Partial Closes"]
+    ],
+    "brokerTechExample": "MetaTrader 4 (MT4)",
+    "faqs": [
+      {
+        "q": "Can I copy trades from MT4 mobile app without keeping a laptop or VPS open?",
+        "a": "Yes. Because NexaCopier maintains your MT4 connection continuously in the cloud 24/7, any trade you open, modify, or close on the MetaTrader 4 iOS or Android mobile app is detected immediately on the broker server and mirrored to all connected Slave accounts in 11–16ms."
+      },
+      {
+        "q": "Does NexaCopier copy between MT4 and MT5 across different brokers?",
+        "a": "Yes. NexaCopier supports full bidirectional MT4 to MT5 and MT5 to MT4 trade copying across any combination of brokers, automatically translating MT4 individual order tickets to MT5 positions and mapping broker-specific symbol suffixes."
+      },
+      {
+        "q": "Can I connect an MT4 Master account using a Read-Only Investor Password?",
+        "a": "Yes. You can connect any MT4 Master account using its Read-Only Investor Password so NexaCopier monitors live trade signals with zero ability to place or modify orders on your Master account."
+      },
+      {
+        "q": "What if my MT4 broker server name does not appear in the dropdown search?",
+        "a": "Inside the Add Account modal in the Cloud Cockpit, simply type your exact MT4 server name and select 'Use custom server', or email support@nexacopier.com and our engineering team will index your broker's server on demand."
+      }
+    ]
+  },
+  {
+    "id": "mt5",
+    "slug": "mt5-trade-copier",
+    "name": "MetaTrader 5",
+    "shortName": "MT5",
+    "copierTitle": "MT5 Trade Copier",
+    "cardHeading": "MetaTrader 5 Trade Copier",
+    "logoUrl": "/logos/mt5.webp",
+    "seoTitle": "MT5 Trade Copier — Direct Cloud MetaTrader 5 Copier in 9–15ms (Zero VPS)",
+    "metaDescription": "All MT5 brokers & prop firms supported! Copy 1 MT5 Master to 30+ MT5, MT4, cTrader, DXtrade & Tradovate Slaves in 9–15ms via direct cloud sockets with zero VPS.",
+    "heroSubtitle": "All MT5 brokers & funded prop firms are supported! NexaCopier supports 2,500+ MetaTrader 5 servers natively via ultra-fast direct cloud sockets, and adds any custom MT5 server on demand.",
+    "cardSummary": "MetaTrader 5 (MT5) is MetaQuotes Software's multi-asset trading platform released in 2010, offering 64-bit execution, Depth of Market (DOM), netting and hedging modes, and institutional CFD/Futures connectivity.",
+    "directAnswer": "The NexaCopier MT5 Trade Copier is an ultra-low-latency direct-socket cloud replication system that mirrors trades across MetaTrader 5 (MT5) accounts in 9–15 milliseconds without a Windows VPS or .ex5 Expert Advisors. Using native persistent cloud sessions (~2 MB memory footprint per session), NexaCopier automatically negotiates broker execution and filling modes (IOC, FOK, Return, Market, and Instant) across ECN and Raw-Spread MT5 servers while fanning out trades from 1 MT5 Master to up to 30+ simultaneous Slaves on MT5, MT4, cTrader, DXtrade, TradeLocker, Tradovate, and NinjaTrader.",
+    "rolesSupported": "Master & Slave (Direct Go Cloud Socket)",
+    "avgLatency": "9–15 ms",
+    "connectionMethod": "Native Direct Cloud Socket (Zero VPS / Zero .ex5 EA)",
+    "markets": "Forex, Gold, Indices, Stocks, Crypto, Commodities & Futures",
+    "popularBrokers": [
+      "FTMO (FTMO-Server / Demo)",
+      "FundedNext & Funding Pips",
+      "Vantage Markets (Raw ECN & Standard)",
+      "OctaFX & Exness MT5",
+      "XM Global MT5",
+      "IC Markets & Pepperstone MT5",
+      "RoboForex ECN",
+      "JustMarkets & Valetax",
+      "PU Prime, VT Markets & Eightcap",
+      "Deriv, Tickmill & FP Markets"
+    ],
+    "copyRoutes": [
+      "MT5 Master → Up to 30+ Simultaneous MT5 Slaves (9–15ms Parallel Fan-Out)",
+      "MT5 Master → MT4 Slaves (Auto Netting/Hedging Translation)",
+      "MT4 Master → MT5 ECN / Raw-Spread Slaves (Auto Filling-Mode Negotiation)",
+      "TradingView Webhooks → Multiple MT5 Prop & Personal Accounts",
+      "MT5 Master → DXtrade, TradeLocker, cTrader, Tradovate & NinjaTrader",
+      "Editable Slave Master Assignment (Switch Any MT5 Slave's Master in 1 Tap)"
+    ],
+    "specRows": [
+      ["Supported Account Roles", "Master Signal Source (Main or Investor Password) & Slave Follower"],
+      ["Average Cloud Replication Speed", "9–15 milliseconds (12ms median via native direct-socket engine)"],
+      ["ECN Filling Mode Compatibility", "Auto-negotiates IOC, FOK, and Return across Market, Instant & Exchange brokers"],
+      ["Account Accounting Modes", "Supports both MT5 Hedging and MT5 Netting broker configurations"],
+      ["Prop-Firm Protection Suite", "Independent Lot Multipliers, Micro-Delay Stealth Jitter & Daily Drawdown Guard"],
+      ["Custom Server Support", "2,500+ pre-indexed MT5 servers + instant custom server entry in Cockpit"]
+    ],
+    "brokerTechExample": "MetaTrader 5 (MT5)",
+    "faqs": [
+      {
+        "q": "Why does NexaCopier never fail with MT5 error 10030 (Unsupported filling mode) on ECN brokers?",
+        "a": "NexaCopier's direct MT5 cloud engine automatically probes and negotiates the exact execution and filling policy (FillIOC, FillFOK, or FillReturn across Market, Instant, and Exchange modes) required by each symbol on your Slave broker, eliminating error 10030 on ECN servers like Vantage, IC Markets, and RoboForex."
+      },
+      {
+        "q": "How many MT5 Slave accounts can follow one MT5 Master simultaneously?",
+        "a": "Starter supports 2 accounts (1 Master + 1 Slave), Pro Trader supports up to 10 accounts with unlimited Masters, and Prop Firm Scale supports up to 30 simultaneous accounts with parallel asynchronous dispatch so Account #30 fills within milliseconds of Account #1."
+      },
+      {
+        "q": "Can I switch which Master an MT5 Slave copies without deleting and re-adding the account?",
+        "a": "Yes. In the NexaCopier Cloud Cockpit, click Edit on any Slave account to reassign it between All Active Masters, one specific Master, or a custom subset of Masters and update its Lot Multiplier in one click."
+      },
+      {
+        "q": "Does MT5 cloud copying work over weekends for Crypto and Synthetic Indices (e.g., Deriv)?",
+        "a": "Yes. NexaCopier cloud nodes run 24/7/365 with 99.99% uptime, replicating weekday Forex/Indices/Gold trades as well as 24/7 weekend BTCUSD and synthetic index executions automatically."
+      }
+    ]
+  },
+  {
+    "id": "ctrader",
+    "slug": "ctrader-trade-copier",
+    "name": "cTrader",
+    "shortName": "cTrader",
+    "copierTitle": "cTrader Trade Copier",
+    "cardHeading": "cTrader Trade Copier",
+    "logoUrl": "/logos/ctrader.webp",
+    "seoTitle": "cTrader Trade Copier — Copy Trades Between cTrader, MT5, MT4 & DXtrade",
+    "metaDescription": "Sync trades seamlessly between Spotware cTrader and MT5, MT4, DXtrade, Tradovate & NinjaTrader with NexaCopier Cloud. Auto symbol mapping, custom lot scaling & 7-day free trial.",
+    "heroSubtitle": "Compatible with leading Spotware cTrader brokers & funded prop firms! Copy trades seamlessly between cTrader and MT4, MT5, DXtrade, Tradovate, NinjaTrader & more.",
+    "cardSummary": "cTrader by Spotware Systems is a modern Direct Market Access (DMA) FX and CFD trading platform renowned for institutional Level II pricing, clean charting, and transparent ECN execution across top brokers and prop firms.",
+    "directAnswer": "The NexaCopier cTrader Trade Copier connects Spotware cTrader accounts directly to the NexaCopier Cloud Sync Engine as either a Master signal source or a Slave receiver account, enabling real-time cross-platform replication between cTrader and MetaTrader 5 (MT5), MetaTrader 4 (MT4), DXtrade, TradeLocker, Tradovate, and NinjaTrader. When you add a cTrader account in the Cloud Cockpit, NexaCopier generates an encrypted AccountToken and lightweight official cBot bridge connector that streams live fills, Stop-Loss/Take-Profit updates, and closes with automatic symbol normalization and custom lot multipliers.",
+    "rolesSupported": "Master & Slave (Official Cloud cBot Bridge)",
+    "avgLatency": "10–18 ms",
+    "connectionMethod": "Encrypted NexaCopier Cloud Token + Official cTrader cBot Connector",
+    "markets": "DMA Forex, Metals, Indices, Energies & Equities CFDs",
+    "popularBrokers": [
+      "FTMO cTrader",
+      "IC Markets cTrader",
+      "Pepperstone cTrader",
+      "FundedNext cTrader",
+      "FxPro cTrader",
+      "Fusion Markets cTrader",
+      "Purple Trading cTrader",
+      "Skilling & Fondex cTrader"
+    ],
+    "copyRoutes": [
+      "cTrader Master → MT5 & MT4 Slaves",
+      "MT5 or MT4 Master → cTrader Prop & ECN Slaves",
+      "cTrader Master → Multiple cTrader, DXtrade & TradeLocker Slaves",
+      "TradingView Webhook Alerts → cTrader Slaves"
+    ],
+    "specRows": [
+      ["Supported Account Roles", "Master Signal Source & Slave Follower Account"],
+      ["Integration Architecture", "Encrypted per-account token + official downloadable NexaCopierCTraderBot.cs"],
+      ["Cross-Platform Translation", "Normalizes cTrader volume units to standard MT4/MT5 lots & futures contracts"],
+      ["Symbol Suffix Normalization", "Automatically maps EURUSD ↔ EUR/USD ↔ EURUSD.ct across brokers"],
+      ["Risk & Multiplier Controls", "Per-Slave Lot Multiplier, Editable Master Assignment & SL/TP Synchronization"]
+    ],
+    "brokerTechExample": "Spotware cTrader",
+    "faqs": [
+      {
+        "q": "Can I copy trades from an MT5 Master account into an FTMO or IC Markets cTrader Slave?",
+        "a": "Yes. Connect your MT5 account via direct cloud login and connect your cTrader account as a Slave in the NexaCopier Cockpit; every MT5 entry, SL/TP change, and exit replicates automatically to your cTrader account with accurate lot conversion."
+      },
+      {
+        "q": "Can cTrader also act as the Master account copying out to MT4 and MT5 Slaves?",
+        "a": "Yes. NexaCopier supports cTrader in both Master and Slave roles, allowing a single cTrader execution to fan out simultaneously across MT4, MT5, DXtrade, TradeLocker, and Tradovate Slaves."
+      },
+      {
+        "q": "Does NexaCopier use fake sandbox balances for cTrader connections?",
+        "a": "Never. Every cTrader account in NexaCopier authenticates via its real encrypted AccountToken and synchronizes your actual live broker balance, equity, open positions, and real fills."
+      }
+    ]
+  },
+  {
+    "id": "dxtrade",
+    "slug": "dxtrade-trade-copier",
+    "name": "DXtrade",
+    "shortName": "DXtrade",
+    "copierTitle": "DXtrade Trade Copier",
+    "cardHeading": "DXtrade Trade Copier",
+    "logoUrl": "/logos/dxtrade.webp",
+    "seoTitle": "DXtrade Trade Copier — Cloud Copier for Prop Firms (MT5/MT4 ↔ DXtrade)",
+    "metaDescription": "Direct cloud DXtrade trade copier for US & global prop firms! Copy trades between MT5, MT4, TradingView, cTrader, Tradovate & DXtrade with zero VPS and zero extensions.",
+    "heroSubtitle": "All DXtrade prop firms & white-label broker portals are supported! Connect via direct cloud API using your prop firm's DXtrade server or custom login URL.",
+    "cardSummary": "DXtrade by Devexperts is an institutional web and mobile CFD trading platform adopted heavily by US-friendly and global proprietary trading firms for multi-asset funded evaluations.",
+    "directAnswer": "The NexaCopier DXtrade Trade Copier is a 100% cloud-native REST and WebSocket integration that copies trades directly between Devexperts DXtrade accounts and MetaTrader 5 (MT5), MetaTrader 4 (MT4), cTrader, TradeLocker, Tradovate, NinjaTrader, and TradingView without browser extensions or a Windows VPS. Traders simply select their prop firm's DXtrade server (or paste any custom DXtrade portal URL) inside the NexaCopier Cockpit so chart trades placed on MT5 or TradingView execute automatically across all funded DXtrade accounts.",
+    "rolesSupported": "Master & Slave (100% Direct Cloud API)",
+    "avgLatency": "12–22 ms",
+    "connectionMethod": "Direct Cloud DXtrade Session (No Chrome Extension / No VPS)",
+    "markets": "Prop Firm Forex, Metals (XAUUSD), US Indices (US30, NAS100) & Crypto",
+    "popularBrokers": [
+      "FTMO DXtrade",
+      "FundedNext DXtrade",
+      "The5ers DXtrade",
+      "Goat Funded Trader DXtrade",
+      "AquaFunded & Blue Guardian DXtrade",
+      "E8 Markets & FXIFY DXtrade",
+      "Lark Funding & Maven Trading DXtrade",
+      "Any Custom White-Label DXtrade Portal URL"
+    ],
+    "copyRoutes": [
+      "MT5 or MT4 Master → Multiple DXtrade Prop Firm Slaves",
+      "DXtrade Master → DXtrade, MT5, MT4 & TradeLocker Slaves",
+      "TradingView Pine Script Webhooks → DXtrade Funded Accounts",
+      "Tradovate / cTrader Master → DXtrade CFD Slaves"
+    ],
+    "specRows": [
+      ["Supported Account Roles", "Master Signal Source & Slave Follower Account"],
+      ["Connection Method", "100% Direct Cloud API — no open browser tab or Chrome extension needed"],
+      ["Custom Prop Firm Portals", "Supports pre-listed prop firms plus any custom https://... DXtrade domain"],
+      ["Symbol Normalization", "Auto-maps US30/DJ30, NAS100/USTEC, and XAUUSD ticker conventions"],
+      ["Position Sizing", "Independent Lot Multipliers per funded challenge size ($10K to $200K+)"]
+    ],
+    "brokerTechExample": "Devexperts DXtrade (include your prop firm's DXtrade portal URL)",
+    "faqs": [
+      {
+        "q": "Can I execute trades on MT5 charts and copy them automatically into my DXtrade prop firm accounts?",
+        "a": "Yes—that is one of NexaCopier's most popular workflows. Many prop traders prefer analyzing and placing trades on an MT5 demo or personal broker chart while NexaCopier mirrors every order into 1 to 30 DXtrade prop accounts in the cloud."
+      },
+      {
+        "q": "Do I need to leave a Chrome browser tab open for DXtrade copying to work?",
+        "a": "No. Unlike browser-extension copiers that stop working when your PC sleeps, NexaCopier communicates directly with the DXtrade server from our 24/7 cloud cluster."
+      },
+      {
+        "q": "How do I connect a new prop firm whose DXtrade URL is not pre-listed?",
+        "a": "In the Add Account modal, choose DXtrade and enter your prop firm's exact DXtrade web URL (for example, https://trade.yourpropfirm.com) as a custom server, or send it to support@nexacopier.com for permanent directory listing."
+      }
+    ]
+  },
+  {
+    "id": "tradelocker",
+    "slug": "tradelocker-trade-copier",
+    "name": "TradeLocker",
+    "shortName": "TradeLocker",
+    "copierTitle": "TradeLocker Trade Copier",
+    "cardHeading": "TradeLocker Trade Copier",
+    "logoUrl": "/logos/tradelocker.svg",
+    "seoTitle": "TradeLocker Trade Copier — Copy MT5, MT4 & TradingView to TradeLocker in Cloud",
+    "metaDescription": "Connect TradeLocker Live & Demo prop firm accounts directly in the cloud! Copy trades between MT5, MT4, TradingView, DXtrade & TradeLocker 24/7 without a VPS.",
+    "heroSubtitle": "Supports TradeLocker Live, TradeLocker Demo, and all TradeLocker-powered prop firms & brokers via direct 24/7 cloud authentication.",
+    "cardSummary": "TradeLocker is a next-generation browser and mobile trading platform featuring embedded TradingView charting, one-click on-chart SL/TP calculator tools, and rapid adoption across modern prop firms.",
+    "directAnswer": "The NexaCopier TradeLocker Trade Copier provides direct 24/7 cloud synchronization for TradeLocker Live and Demo accounts without a Windows VPS or browser plugins. By authenticating directly with TradeLocker's cloud endpoints using your TradeLocker email, password, and brand server code (such as FUNDEDNEXT, GOATFUNDED, AQUAFUNDED, or HEROFX), NexaCopier lets you copy trades bidirectionally between TradeLocker and MetaTrader 5, MetaTrader 4, DXtrade, cTrader, Tradovate, and TradingView Webhooks.",
+    "rolesSupported": "Master & Slave (Direct Cloud API)",
+    "avgLatency": "14–24 ms",
+    "connectionMethod": "Direct Cloud TradeLocker API (Live & Demo Environments)",
+    "markets": "Forex, Metals, Indices, Commodities & Crypto CFDs",
+    "popularBrokers": [
+      "FundedNext TradeLocker",
+      "Goat Funded Trader",
+      "AquaFunded",
+      "FunderPro",
+      "HeroFX & GatesFX",
+      "osp / Custom TradeLocker Brand Codes"
+    ],
+    "copyRoutes": [
+      "MT5 or MT4 Master → Unlimited TradeLocker Prop Slaves",
+      "TradeLocker Master → TradeLocker, MT5, MT4 & DXtrade Slaves",
+      "TradingView Alerts → TradeLocker Live & Evaluation Accounts"
+    ],
+    "specRows": [
+      ["Supported Account Roles", "Master Signal Source & Slave Follower Account"],
+      ["Environment Support", "Full support for both TradeLocker Live and TradeLocker Demo/Evaluation servers"],
+      ["VPS or Browser Tab Needed", "No — runs 24/7 inside NexaCopier Cloud even when your devices are off"],
+      ["Multi-Account Sub-IDs", "Automatically resolves your specific TradeLocker account/sub-account balance & positions"]
+    ],
+    "brokerTechExample": "TradeLocker (include the Broker/Prop Firm Brand Server code)",
+    "faqs": [
+      {
+        "q": "Can I connect multiple TradeLocker evaluation accounts under the same email login?",
+        "a": "Yes. You can link multiple TradeLocker accounts across different prop firms or sub-accounts and assign an independent Lot Multiplier and Master source to each Slave inside the Cloud Cockpit."
+      },
+      {
+        "q": "Does TradeLocker copying support MT4 and MT5 cross-platform execution?",
+        "a": "Yes. You can use MT4 or MT5 as your Master and copy into TradeLocker Slaves, or trade directly on TradeLocker's built-in charts as a Master and replicate orders out to MT4, MT5, and DXtrade Slaves."
+      }
+    ]
+  },
+  {
+    "id": "tradovate",
+    "slug": "tradovate-trade-copier",
+    "name": "Tradovate",
+    "shortName": "Tradovate",
+    "copierTitle": "Tradovate Trade Copier",
+    "cardHeading": "Tradovate Trade Copier",
+    "logoUrl": "/logos/tradovate.webp",
+    "seoTitle": "Tradovate Trade Copier — Cloud Futures Copier for Apex, Topstep, MT5 & TradingView",
+    "metaDescription": "Copy CME Futures trades across multiple Tradovate accounts or bridge MT5, MT4 & TradingView directly to Tradovate (ES/MES, NQ/MNQ, GC/MGC) in the cloud with zero VPS.",
+    "heroSubtitle": "Supports Tradovate Live CME, Tradovate Demo, and major US Futures prop firm environments (Apex, Topstep, MyFundedFutures, Take Profit Trader, Bulenox & more).",
+    "cardSummary": "Tradovate is a cloud-based US CME Group futures trading platform built for active E-mini and Micro futures traders across Nasdaq (NQ/MNQ), S&P 500 (ES/MES), Gold (GC/MGC), and Crude Oil (CL/MCL).",
+    "directAnswer": "The NexaCopier Tradovate Trade Copier is a direct cloud futures replication engine that synchronizes orders across multiple Tradovate accounts—and even bridges CFD platforms like MetaTrader 5, MetaTrader 4, and TradingView directly into CME Futures contracts—without a Windows VPS. Featuring built-in CFD-to-Futures ticker normalization (automatically mapping NAS100 to NQ/MNQ, US500 to ES/MES, and XAUUSD to GC/MGC front-month contracts), NexaCopier lets US and global futures prop traders manage up to 30 simultaneous funded accounts from one lead signal.",
+    "rolesSupported": "Master & Slave (Direct Cloud Futures API)",
+    "avgLatency": "11–19 ms",
+    "connectionMethod": "Direct Cloud Tradovate API (Live & Sim/Eval Environments)",
+    "markets": "CME, CBOT, NYMEX & COMEX Futures (ES/MES, NQ/MNQ, YM/MYM, GC/MGC, CL/MCL)",
+    "popularBrokers": [
+      "Tradovate Brokerage (Live CME & Demo)",
+      "Apex Trader Funding (Tradovate)",
+      "Topstep (Tradovate)",
+      "MyFundedFutures (MFFU)",
+      "Take Profit Trader",
+      "Bulenox & TradeDay (Tradovate)"
+    ],
+    "copyRoutes": [
+      "1 Tradovate Master → 20+ Tradovate Evaluation & Funded Accounts",
+      "TradingView Pine Script Alerts → Multiple Tradovate Futures Accounts",
+      "MT5 / MT4 CFD Master (XAUUSD, NAS100, US500) → Tradovate Futures (GC/MGC, NQ/MNQ, ES/MES)",
+      "Tradovate Futures Master → MT5, MT4 & DXtrade CFD Slaves"
+    ],
+    "specRows": [
+      ["Supported Account Roles", "Master Signal Source & Slave Follower Account"],
+      ["CFD ↔ Futures Symbol Translation", "Automatic mapping between XAUUSD↔GC/MGC, NAS100↔NQ/MNQ, US500↔ES/MES, US30↔YM/MYM"],
+      ["Contract Multiplier Scaling", "Scale cleanly between E-mini (1x) and Micro (MNQ/MES/MGC) contract quantities"],
+      ["Zero Desktop Dependency", "Executes in the cloud 24/5 even when trading from Tradovate mobile or TradingView"]
+    ],
+    "brokerTechExample": "Tradovate (Live CME or Sim/Prop Evaluation environment)",
+    "faqs": [
+      {
+        "q": "Can NexaCopier copy an XAUUSD or NAS100 trade from MT5 into a Tradovate Gold (GC/MGC) or Nasdaq (NQ/MNQ) account?",
+        "a": "Yes. NexaCopier includes automatic CFD-to-Futures symbol normalization that translates XAUUSD to active CME Gold contracts (GC/MGC) and NAS100/US500 to active Nasdaq and S&P 500 contracts with configurable contract multipliers."
+      },
+      {
+        "q": "Can I copy 1 Tradovate lead account across 10 or 20 US futures prop evaluations simultaneously?",
+        "a": "Yes. Our Pro Trader (up to 10 accounts) and Prop Firm Scale (up to 30 simultaneous accounts) plans dispatch orders in parallel across all connected Tradovate accounts in milliseconds with zero desktop terminal lag."
+      }
+    ]
+  },
+  {
+    "id": "ninjatrader",
+    "slug": "ninjatrader-trade-copier",
+    "name": "NinjaTrader",
+    "shortName": "NinjaTrader",
+    "copierTitle": "NinjaTrader Trade Copier",
+    "cardHeading": "NinjaTrader Trade Copier",
+    "logoUrl": "/logos/ninjatrader.webp",
+    "seoTitle": "NinjaTrader 8 Trade Copier — Sync NinjaTrader with MT5, MT4, Tradovate & TradingView",
+    "metaDescription": "Official NexaCopier NinjaTrader 8 AddOn & Cloud Trade Copier! Copy trades between NinjaTrader (Continuum/Rithmic), Tradovate, MT5, MT4, DXtrade & TradingView.",
+    "heroSubtitle": "Supports NinjaTrader 8 across NinjaTrader Brokerage, Continuum, and Rithmic prop firm feeds—bridging NinjaTrader seamlessly with MT5, MT4, Tradovate & DXtrade.",
+    "cardSummary": "NinjaTrader is an award-winning futures and multi-asset trading platform trusted by over 1,000,000 active traders worldwide for advanced order flow charting, SuperDOM execution, and Rithmic/Continuum prop firm trading.",
+    "directAnswer": "The NexaCopier NinjaTrader Trade Copier links NinjaTrader 8 (including Rithmic and NinjaTrader Continuum prop accounts) to the NexaCopier Cloud Cockpit via an encrypted AccountToken and lightweight official NinjaScript AddOn (`NexaCopierNinjaBridge.cs`). Once connected, trades executed in NinjaTrader 8 SuperDOM or Chart Trader fan out in real time to Tradovate, MetaTrader 5, MetaTrader 4, cTrader, and DXtrade Slaves—or receive automated cloud executions directly from MT5, MT4, and TradingView webhooks.",
+    "rolesSupported": "Master & Slave (Official NinjaScript 8 Cloud Bridge)",
+    "avgLatency": "11–18 ms",
+    "connectionMethod": "Encrypted Cloud Token + Official NinjaTrader 8 NinjaScript AddOn",
+    "markets": "CME Futures (Rithmic / Continuum), Forex & CFDs",
+    "popularBrokers": [
+      "NinjaTrader Brokerage (Live & Sim)",
+      "Apex Trader Funding (Rithmic / NinjaTrader)",
+      "Topstep & Bulenox (Rithmic)",
+      "Earn2Trade, LeeLoo & Take Profit Trader",
+      "Interactive Brokers / Forex.com via NinjaTrader 8"
+    ],
+    "copyRoutes": [
+      "NinjaTrader 8 Master → Tradovate, MT5, MT4 & DXtrade Slaves",
+      "MT5 / MT4 or TradingView Master → NinjaTrader 8 Rithmic & Continuum Accounts",
+      "1 NinjaTrader Chart Trader → Multiple Cross-Broker Funded Accounts"
+    ],
+    "specRows": [
+      ["Supported Account Roles", "Master Signal Source & Slave Follower Account"],
+      ["Connector Architecture", "Official lightweight C# NinjaScript 8 AddOn (`NexaCopierNinjaBridge.cs`)"],
+      ["Feed Compatibility", "Works with Rithmic, NinjaTrader Continuum, CQG, and multi-broker connections"],
+      ["Real Balance & Position Sync", "Streams real live account equity, contract fills, and exits to Cloud Cockpit"]
+    ],
+    "brokerTechExample": "NinjaTrader 8 (Rithmic / Continuum)",
+    "faqs": [
+      {
+        "q": "Can I bridge Rithmic NinjaTrader 8 accounts with Tradovate and MT5 accounts in one dashboard?",
+        "a": "Yes. Unlike local NinjaTrader-only duplicators that only copy inside a single PC instance, NexaCopier routes signals through our cloud engine so NinjaTrader 8, Tradovate, MT5, MT4, and DXtrade accounts stay synchronized together."
+      },
+      {
+        "q": "How fast is installing the NinjaTrader 8 bridge?",
+        "a": "Under 60 seconds: add your NinjaTrader account in the Cloud Cockpit, download `NexaCopierNinjaBridge.cs`, import it via NinjaTrader Tools → Import → NinjaScript Add-On, and paste your encrypted AccountToken."
+      }
+    ]
+  },
+  {
+    "id": "tradingview",
+    "slug": "tradingview-trade-copier",
+    "name": "TradingView",
+    "shortName": "TradingView",
+    "copierTitle": "TradingView Trade Copier",
+    "cardHeading": "TradingView Trade Copier",
+    "logoUrl": "/logos/tradingview.webp",
+    "seoTitle": "TradingView Trade Copier — Automate Alerts & Pine Script to MT5, MT4, Tradovate & DXtrade",
+    "metaDescription": "Turn any TradingView alert or Pine Script strategy into live multi-account trades across MT5, MT4, Tradovate, DXtrade, TradeLocker & cTrader in <25ms without a VPS.",
+    "heroSubtitle": "Automate any TradingView Pine Script strategy or chart alert directly into MT4, MT5, cTrader, DXtrade, TradeLocker, Tradovate, NinjaTrader & more in under 25ms!",
+    "cardSummary": "TradingView is the world's leading browser and mobile charting platform and Pine Script algorithmic strategy environment used by over 60 million traders globally.",
+    "directAnswer": "The NexaCopier TradingView Trade Copier converts TradingView webhook alerts and Pine Script strategy executions into live multi-account orders across MetaTrader 5, MetaTrader 4, Tradovate, DXtrade, TradeLocker, cTrader, and NinjaTrader in under 25 milliseconds—100% in the cloud with no Chrome extension and no Windows VPS. When you add a TradingView Master in the Cloud Cockpit, NexaCopier generates a dedicated encrypted HTTPS Webhook URL (`https://nexacopier.com/api/webhooks/tradingview/<token>`) that accepts JSON payloads for BUY, SELL, CLOSE, Stop-Loss, Take-Profit, and dynamic lot sizing.",
+    "rolesSupported": "Master Webhook Signal Source → Fans Out to Up to 30+ Slaves",
+    "avgLatency": "15–25 ms",
+    "connectionMethod": "Dedicated 24/7 Encrypted HTTPS Cloud Webhook URL (Zero Chrome Extension)",
+    "markets": "All Forex, Gold, Crypto, US Indices & CME Futures Symbols on TradingView",
+    "popularBrokers": [
+      "Any MT5 Broker or Prop Firm",
+      "Any MT4 Broker or Prop Firm",
+      "Tradovate & NinjaTrader CME Futures",
+      "DXtrade & TradeLocker Prop Accounts",
+      "Spotware cTrader, Fortex, LMAX & FXCM"
+    ],
+    "copyRoutes": [
+      "1 TradingView Pine Script Strategy → Up to 30 Simultaneous MT5 & MT4 Accounts",
+      "TradingView Chart Alert → Tradovate & NinjaTrader Futures Accounts",
+      "TradingView Webhook → DXtrade, TradeLocker & cTrader Prop Accounts"
+    ],
+    "specRows": [
+      ["Supported Role", "Master Signal Source (fans out to any Slave platform in NexaCopier)"],
+      ["Webhook Endpoint Security", "Unique per-account cryptographic HTTPS token with instant payload validation"],
+      ["Supported Actions", "BUY, SELL, CLOSE / EXIT, Stop-Loss (SL), Take-Profit (TP) & Lot Size overrides"],
+      ["Always-On Reliability", "24/7 cloud webhook listener — no PC left running and no browser extension"]
+    ],
+    "brokerTechExample": "TradingView Webhook Bridge",
+    "faqs": [
+      {
+        "q": "Can one TradingView alert execute trades across 10 different MT5 and DXtrade prop accounts at once?",
+        "a": "Yes. Link your TradingView Webhook Master to all of your Slave accounts in the Cloud Cockpit (or assign specific Slaves to specific TradingView Masters), and a single TradingView webhook trigger executes across every linked Slave simultaneously with each Slave's custom Lot Multiplier."
+      },
+      {
+        "q": "Do I need a Windows VPS or Chrome extension for TradingView to MT5 automation?",
+        "a": "No. TradingView's servers push the HTTPS webhook directly to NexaCopier's 24/7 cloud API, which immediately executes the trade on your MT5, MT4, Tradovate, or DXtrade servers even while your computer is turned off."
+      }
+    ]
+  },
+  {
+    "id": "fortex",
+    "slug": "fortex-trade-copier",
+    "name": "Fortex",
+    "shortName": "Fortex",
+    "copierTitle": "Fortex Trade Copier",
+    "cardHeading": "Fortex Trade Copier",
+    "logoUrl": "/logos/fortex.webp",
+    "seoTitle": "Fortex Trade Copier — Institutional XForce ECN & MT4/MT5 Cloud Trade Sync",
+    "metaDescription": "Synchronize Fortex XForce ECN / FIX accounts with MT5, MT4, cTrader, LMAX & TradingView in milliseconds via the NexaCopier Cloud Cockpit.",
+    "heroSubtitle": "Supports Fortex XForce ECN (NY4, LD4, HK3) and institutional multi-asset environments with cross-platform replication to and from MT4, MT5, cTrader & more.",
+    "cardSummary": "Fortex Technologies is an institutional ECN multi-asset trading platform and Equinix NY4/LD4 liquidity infrastructure provider serving banks, hedge funds, brokerages, and professional FX desks since 1997.",
+    "directAnswer": "The NexaCopier Fortex Trade Copier connects Fortex XForce and institutional ECN accounts with retail and prop-firm trading platforms including MetaTrader 5, MetaTrader 4, cTrader, LMAX, DXtrade, and Tradovate through an encrypted cloud bridge token and lightweight Python/API connector (`nexacopier_bridge.py`). Portfolio managers and multi-broker desks can mirror institutional Fortex executions out to up to 30 client or prop Slave accounts—or aggregate retail MT5/TradingView signals directly into Fortex liquidity accounts with sub-20ms cloud routing.",
+    "rolesSupported": "Master & Slave (Cloud API Bridge)",
+    "avgLatency": "10–18 ms",
+    "connectionMethod": "Encrypted AccountToken + Official Cloud REST/Socket Bridge",
+    "markets": "Institutional Spot FX, Bullion (XAU/XAG), NDFs, Indices & Equities",
+    "popularBrokers": [
+      "Fortex XForce NY4 (Equinix New York)",
+      "Fortex XForce LD4 (Equinix London)",
+      "Fortex Institutional Prime & White-Label Brokers"
+    ],
+    "copyRoutes": [
+      "Fortex Institutional Master → MT5, MT4 & cTrader Follower Accounts",
+      "MT5 / MT4 or TradingView Master → Fortex XForce Execution Account"
+    ],
+    "specRows": [
+      ["Supported Account Roles", "Master Signal Source & Slave Follower Account"],
+      ["Data Center Proximity", "Optimized routing for Equinix NY4 and LD4 institutional endpoints"],
+      ["Position Sizing", "Supports institutional lot sizing down to micro-lot retail follower scaling"]
+    ],
+    "brokerTechExample": "Fortex XForce (NY4 / LD4)",
+    "faqs": [
+      {
+        "q": "Can I scale an institutional Fortex Master order down to smaller retail MT4 and MT5 accounts?",
+        "a": "Yes. Each MT4 or MT5 Slave connected to a Fortex Master can apply a fractional Lot Multiplier (such as 0.05x or 0.10x) so institutional 10-lot executions scale proportionally to retail account balances."
+      }
+    ]
+  },
+  {
+    "id": "fxcm",
+    "slug": "fxcm-trade-copier",
+    "name": "FXCM",
+    "shortName": "FXCM",
+    "copierTitle": "FXCM Trade Copier",
+    "cardHeading": "FXCM Trade Copier",
+    "logoUrl": "/logos/fxcm.webp",
+    "seoTitle": "FXCM Trade Copier — Copy Trading Station II, MT4, MT5 & TradingView in Cloud",
+    "metaDescription": "Connect FXCM Trading Station & API accounts with MT5, MT4, cTrader, DXtrade & TradingView in the NexaCopier Cloud Cockpit. Zero VPS, 7-Day Free Trial.",
+    "heroSubtitle": "Supports FXCM Trading Station (Live & Demo) and FXCM REST/Java/Python API environments with full cross-platform synchronization across MT4, MT5, cTrader & TradingView.",
+    "cardSummary": "FXCM (Forex Capital Markets) provides its flagship Trading Station platform and institutional APIs for active global Forex, Indices, and Commodities traders.",
+    "directAnswer": "The NexaCopier FXCM Trade Copier integrates FXCM Trading Station Live and Demo accounts with MetaTrader 5, MetaTrader 4, cTrader, DXtrade, Tradovate, and TradingView Webhooks through NexaCopier's encrypted cloud bridge architecture. Traders can connect an FXCM account as a Master signal source or Slave receiver, automatically translating FXCM ticker formats (such as `EUR/USD` and `XAU/USD`) to standard MetaTrader symbols (`EURUSD`, `XAUUSD`) while synchronizing entries, stops, limits, and exits in real time.",
+    "rolesSupported": "Master & Slave (Cloud API Bridge)",
+    "avgLatency": "12–20 ms",
+    "connectionMethod": "Encrypted AccountToken + Official FXCM Cloud Bridge",
+    "markets": "Forex, Metals, Stock Indices & Commodities",
+    "popularBrokers": [
+      "FXCM Live (USD / EUR / GBP Real Servers)",
+      "FXCM Demo",
+      "Tradu / FXCM Group API Accounts"
+    ],
+    "copyRoutes": [
+      "FXCM Trading Station Master → MT5, MT4 & cTrader Slaves",
+      "MT5 / MT4 or TradingView Master → FXCM Trading Station Slave"
+    ],
+    "specRows": [
+      ["Supported Account Roles", "Master Signal Source & Slave Follower Account"],
+      ["Slash-Symbol Normalization", "Automatically converts FXCM `EUR/USD` & `XAU/USD` format to `EURUSD` & `XAUUSD`"],
+      ["Lot & Unit Conversion", "Automatically normalizes FXCM K-lot / unit sizes to standard 100,000-unit FX lots"]
+    ],
+    "brokerTechExample": "FXCM Trading Station",
+    "faqs": [
+      {
+        "q": "Does NexaCopier automatically convert FXCM slash symbols like EUR/USD when copying to MT4 or MT5?",
+        "a": "Yes. NexaCopier strips slash delimiters and appends any required Slave broker suffix automatically so FXCM `EUR/USD` maps seamlessly to `EURUSD`, `EURUSDm`, or `EURUSD.pro`."
+      }
+    ]
+  },
+  {
+    "id": "lmax",
+    "slug": "lmax-trade-copier",
+    "name": "LMAX Exchange",
+    "shortName": "LMAX",
+    "copierTitle": "LMAX Trade Copier",
+    "cardHeading": "LMAX Exchange Trade Copier",
+    "logoUrl": "/logos/lmax.webp",
+    "seoTitle": "LMAX Trade Copier — Institutional Central Limit Order Book to MT5/MT4 Cloud Copier",
+    "metaDescription": "Mirror trades between LMAX Global / LMAX Exchange (LD4, NY4, TY3) and MT5, MT4, cTrader, Fortex & TradingView via NexaCopier Cloud.",
+    "heroSubtitle": "Supports LMAX Global / LMAX Exchange institutional LD4, NY4, and TY3 accounts—connecting central limit order book execution with MT5, MT4, cTrader & more.",
+    "cardSummary": "LMAX Exchange (LMAX Global) operates an institutional FCA-regulated FX MTF and central limit order book delivering firm, no-'last-look' limit order liquidity across London (LD4), New York (NY4), and Tokyo (TY3).",
+    "directAnswer": "The NexaCopier LMAX Trade Copier bridges LMAX Global and LMAX Exchange API/FIX accounts with MetaTrader 5, MetaTrader 4, cTrader, Fortex, DXtrade, and Tradovate through an encrypted NexaCopier Cloud Token and official Python/API connector. Professional traders, asset managers, and signal desks can broadcast primary LMAX executions to up to 30 simultaneous retail or prop Slave accounts—or route automated TradingView and MT5 signals directly into LMAX liquidity venues with customizable per-account lot scaling.",
+    "rolesSupported": "Master & Slave (Institutional Cloud Bridge)",
+    "avgLatency": "9–16 ms",
+    "connectionMethod": "Encrypted AccountToken + Official LMAX Cloud Connector",
+    "markets": "Institutional Spot FX, Precious Metals, Equity Indices & Crypto CFDs",
+    "popularBrokers": [
+      "LMAX Global LD4 (London)",
+      "LMAX Global NY4 (New York)",
+      "LMAX Global TY3 (Tokyo)"
+    ],
+    "copyRoutes": [
+      "LMAX Global Master → Up to 30 MT5, MT4, cTrader & DXtrade Slaves",
+      "MT5 / TradingView Algorithmic Master → LMAX Global Execution Slave"
+    ],
+    "specRows": [
+      ["Supported Account Roles", "Master Signal Source & Slave Follower Account"],
+      ["Matching Venues Supported", "Equinix LD4 (London), NY4 (New York) & TY3 (Tokyo) endpoints"],
+      ["Precision Lot Scaling", "Fractional & institutional multiplier scaling across multi-currency accounts"]
+    ],
+    "brokerTechExample": "LMAX Global / LMAX Exchange (LD4 / NY4 / TY3)",
+    "faqs": [
+      {
+        "q": "Can I broadcast executions from one LMAX Global Master account to multiple retail MT5 and MT4 client accounts?",
+        "a": "Yes. Connect your LMAX Global account as Master in the Cloud Cockpit and attach up to 30 MT4, MT5, cTrader, or DXtrade Slaves on the Prop Firm Scale plan, each with its own independent Lot Multiplier."
+      }
+    ]
+  }
+]

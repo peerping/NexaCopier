@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 
-export type ActiveView = 'home' | 'cockpit' | 'blog' | 'legal';
+export type ActiveView = 'home' | 'cockpit' | 'platforms' | 'blog' | 'legal';
 
 interface HeaderProps {
   theme: 'dark' | 'light';
@@ -10,7 +10,7 @@ interface HeaderProps {
   activeView: ActiveView;
   onNavigate: (view: ActiveView, hash?: string) => void;
   onOpenAuth: (mode: 'register' | 'login') => void;
-  onPrefetch?: (target: 'cockpit' | 'blog' | 'auth') => void;
+  onPrefetch?: (target: 'cockpit' | 'platforms' | 'blog' | 'auth') => void;
   userEmail: string | null;
   onLogout: () => void;
 }
@@ -38,6 +38,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   const navLinks = [
     { label: 'Cockpit', emoji: '🚀', prefetch: 'cockpit' as const, action: () => onNavigate('cockpit') },
+    { label: 'Platforms', emoji: '🌐', prefetch: 'platforms' as const, action: () => onNavigate('platforms') },
     { label: 'How To', emoji: '📘', prefetch: undefined, action: () => onNavigate('home', '#how-to') },
     { label: 'Pricing', emoji: '💎', prefetch: undefined, action: () => onNavigate('home', '#pricing') },
     { label: 'Blog', emoji: '📝', prefetch: 'blog' as const, action: () => onNavigate('blog') },
@@ -71,6 +72,7 @@ export const Header: React.FC<HeaderProps> = ({
           {navLinks.map((item) => {
             const isActive =
               (item.label === 'Cockpit' && activeView === 'cockpit') ||
+              (item.label === 'Platforms' && activeView === 'platforms') ||
               (item.label === 'Blog' && activeView === 'blog');
 
             return (

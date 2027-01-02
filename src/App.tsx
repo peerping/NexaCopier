@@ -40,6 +40,10 @@ const loadLegal = () =>
   import('./components/LegalPageView').then((m) => ({ default: m.LegalPageView }));
 const loadSolution = () =>
   import('./components/SolutionLandingView').then((m) => ({ default: m.SolutionLandingView }));
+const loadSupportedPlatforms = () =>
+  import('./components/SupportedPlatformsView').then((m) => ({
+    default: m.SupportedPlatformsView,
+  }));
 const loadAuthModal = () =>
   import('./components/AuthModal').then((m) => ({ default: m.AuthModal }));
 const loadPayPalModal = () =>
@@ -50,6 +54,7 @@ const AdminPanelView = lazy(loadAdmin);
 const BlogView = lazy(loadBlog);
 const LegalPageView = lazy(loadLegal);
 const SolutionLandingView = lazy(loadSolution);
+const SupportedPlatformsView = lazy(loadSupportedPlatforms);
 const AuthModal = lazy(loadAuthModal);
 const PayPalCheckoutModal = lazy(loadPayPalModal);
 
@@ -89,6 +94,53 @@ const SOLUTION_META: Record<string, { title: string; desc: string }> = {
   },
 };
 
+const PLATFORM_META: Record<string, { title: string; desc: string }> = {
+  'mt4-trade-copier': {
+    title: 'MT4 Trade Copier — Copy MetaTrader 4 Trades Across All Brokers in 12ms (No VPS)',
+    desc: 'All MT4 brokers supported! Copy trades from MT4 to MT4, MT5, cTrader, DXtrade & Tradovate in 12ms from the cloud with zero VPS.',
+  },
+  'mt5-trade-copier': {
+    title: 'MT5 Trade Copier — Direct Cloud MetaTrader 5 Copier in 9–15ms (Zero VPS)',
+    desc: 'All MT5 brokers & prop firms supported! Copy 1 MT5 Master to 30+ MT5, MT4, cTrader, DXtrade & Tradovate Slaves in 9–15ms.',
+  },
+  'ctrader-trade-copier': {
+    title: 'cTrader Trade Copier — Copy Trades Between cTrader, MT5, MT4 & DXtrade',
+    desc: 'Sync trades seamlessly between Spotware cTrader and MT5, MT4, DXtrade, Tradovate & NinjaTrader with NexaCopier Cloud.',
+  },
+  'dxtrade-trade-copier': {
+    title: 'DXtrade Trade Copier — Cloud Copier for Prop Firms (MT5/MT4 ↔ DXtrade)',
+    desc: 'Direct cloud DXtrade trade copier for US & global prop firms with zero VPS and zero browser extensions.',
+  },
+  'tradelocker-trade-copier': {
+    title: 'TradeLocker Trade Copier — Copy MT5, MT4 & TradingView to TradeLocker in Cloud',
+    desc: 'Connect TradeLocker Live & Demo prop firm accounts directly in the cloud 24/7 without a Windows VPS.',
+  },
+  'tradovate-trade-copier': {
+    title: 'Tradovate Trade Copier — Cloud Futures Copier for Apex, Topstep, MT5 & TradingView',
+    desc: 'Copy CME Futures trades across multiple Tradovate accounts or bridge MT5, MT4 & TradingView directly to Tradovate.',
+  },
+  'ninjatrader-trade-copier': {
+    title: 'NinjaTrader 8 Trade Copier — Sync NinjaTrader with MT5, MT4, Tradovate & TradingView',
+    desc: 'Official NexaCopier NinjaTrader 8 AddOn & Cloud Trade Copier across Rithmic, Continuum, Tradovate, MT5 & MT4.',
+  },
+  'tradingview-trade-copier': {
+    title: 'TradingView Trade Copier — Automate Alerts & Pine Script to MT5, MT4, Tradovate & DXtrade',
+    desc: 'Turn any TradingView alert or Pine Script strategy into live multi-account trades in <25ms without a VPS.',
+  },
+  'fortex-trade-copier': {
+    title: 'Fortex Trade Copier — Institutional XForce ECN & MT4/MT5 Cloud Trade Sync',
+    desc: 'Synchronize Fortex XForce ECN / FIX accounts with MT5, MT4, cTrader, LMAX & TradingView in milliseconds.',
+  },
+  'fxcm-trade-copier': {
+    title: 'FXCM Trade Copier — Copy Trading Station II, MT4, MT5 & TradingView in Cloud',
+    desc: 'Connect FXCM Trading Station & API accounts with MT5, MT4, cTrader, DXtrade & TradingView in the NexaCopier Cloud Cockpit.',
+  },
+  'lmax-trade-copier': {
+    title: 'LMAX Trade Copier — Institutional Central Limit Order Book to MT5/MT4 Cloud Copier',
+    desc: 'Mirror trades between LMAX Global / LMAX Exchange (LD4, NY4, TY3) and MT5, MT4, cTrader, Fortex & TradingView.',
+  },
+};
+
 function getCleanPath(): string {
   const path = window.location.pathname.replace(/\/+$/, '');
   return path === '' ? '/' : path;
@@ -111,12 +163,16 @@ export function App() {
   const userEmail = authUser?.email || null;
 
   // Instant hover/touch route chunk prefetcher (makes tab clicks 0ms instant!)
-  const handlePrefetch = useCallback((target: 'cockpit' | 'blog' | 'auth' | 'solution') => {
-    if (target === 'cockpit') loadCockpit();
-    else if (target === 'blog') loadBlog();
-    else if (target === 'auth') loadAuthModal();
-    else if (target === 'solution') loadSolution();
-  }, []);
+  const handlePrefetch = useCallback(
+    (target: 'cockpit' | 'platforms' | 'blog' | 'auth' | 'solution') => {
+      if (target === 'cockpit') loadCockpit();
+      else if (target === 'platforms') loadSupportedPlatforms();
+      else if (target === 'blog') loadBlog();
+      else if (target === 'auth') loadAuthModal();
+      else if (target === 'solution') loadSolution();
+    },
+    []
+  );
 
   // Hydrate authenticated user session on page reload
   useEffect(() => {
@@ -244,6 +300,8 @@ export function App() {
   const handleNavigateView = (view: ActiveView, hash?: string) => {
     if (view === 'cockpit') {
       navigatePath('/cockpit');
+    } else if (view === 'platforms') {
+      navigatePath('/supported-platforms');
     } else if (view === 'blog') {
       navigatePath('/blog');
     } else {
@@ -315,12 +373,27 @@ export function App() {
   const activeSolutionSlug = activeSolutionMeta ? rawSlug : null;
   const isAdmin = currentPath === '/admin';
   const isCockpit = currentPath === '/cockpit';
+  const isSupportedPlatformsHub = currentPath === '/supported-platforms';
+  const supportedPlatformSlugMatch = currentPath.startsWith('/supported-platforms/')
+    ? currentPath.replace(/^\/supported-platforms\//, '')
+    : null;
+  const activePlatformMeta = supportedPlatformSlugMatch
+    ? PLATFORM_META[supportedPlatformSlugMatch] || null
+    : null;
+  const isSupportedPlatforms =
+    isSupportedPlatformsHub || Boolean(supportedPlatformSlugMatch && activePlatformMeta);
   const isBlogIndex = currentPath === '/blog';
   const blogSlugMatch = currentPath.startsWith('/blog/')
     ? currentPath.replace(/^\/blog\//, '')
     : null;
   const isBlog = isBlogIndex || Boolean(blogSlugMatch);
-  const isHome = !isAdmin && !isCockpit && !isBlog && !activeLegalSlug && !activeSolutionSlug;
+  const isHome =
+    !isAdmin &&
+    !isCockpit &&
+    !isBlog &&
+    !isSupportedPlatforms &&
+    !activeLegalSlug &&
+    !activeSolutionSlug;
 
   // Dynamic On-Page SEO: <title>, <meta description>, robots, canonical, hreflang & OG/Twitter tags
   useEffect(() => {
@@ -342,6 +415,16 @@ export function App() {
       desc = 'Connect Master and Slave trading accounts across 10+ platforms in the NexaCopier Cloud Cockpit.';
       canonical = `${baseUrl}/cockpit`;
       robots = 'noindex, nofollow';
+    } else if (isSupportedPlatformsHub) {
+      title =
+        'Supported Trading Platforms & Brokers — Copy Trades Across MT4, MT5, cTrader, DXtrade, Tradovate & More | NexaCopier';
+      desc =
+        'Copy trades across 11+ trading platforms and 2,500+ brokers in 9–18ms: MetaTrader 4, MetaTrader 5, cTrader, DXtrade, TradeLocker, Tradovate, NinjaTrader, TradingView, Fortex, FXCM & LMAX.';
+      canonical = `${baseUrl}/supported-platforms`;
+    } else if (supportedPlatformSlugMatch && activePlatformMeta) {
+      title = `${activePlatformMeta.title} | NexaCopier`;
+      desc = activePlatformMeta.desc;
+      canonical = `${baseUrl}/supported-platforms/${supportedPlatformSlugMatch}`;
     } else if (activeSolutionMeta && activeSolutionSlug) {
       title = `${activeSolutionMeta.title} | NexaCopier`;
       desc = activeSolutionMeta.desc;
@@ -398,6 +481,9 @@ export function App() {
   }, [
     isAdmin,
     isCockpit,
+    isSupportedPlatformsHub,
+    supportedPlatformSlugMatch,
+    activePlatformMeta,
     isBlogIndex,
     blogSlugMatch,
     activeLegalSlug,
@@ -408,6 +494,8 @@ export function App() {
 
   const headerActiveView: ActiveView = isCockpit
     ? 'cockpit'
+    : isSupportedPlatforms
+    ? 'platforms'
     : isBlog
     ? 'blog'
     : activeLegalSlug
@@ -440,7 +528,7 @@ export function App() {
 
           <PlatformsMarquee
             onOpenDisclaimer={() => navigatePath('/trademarks-disclaimer')}
-            onSelectPlatform={() => navigatePath('/cockpit')}
+            onNavigatePath={navigatePath}
           />
 
           <Suspense fallback={<div className="min-h-[640px]" />}>
@@ -559,6 +647,14 @@ export function App() {
 
         {activeLegalSlug && (
           <LegalPageView slug={activeLegalSlug} onNavigatePath={navigatePath} />
+        )}
+
+        {isSupportedPlatforms && (
+          <SupportedPlatformsView
+            platformSlug={supportedPlatformSlugMatch}
+            onNavigatePath={navigatePath}
+            onStartTrial={() => handleSelectPlanOrTrial('7-Day Free Trial')}
+          />
         )}
 
         {activeSolutionSlug && (
