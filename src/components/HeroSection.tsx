@@ -20,12 +20,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         <picture>
           <source
             type="image/avif"
-            srcSet="/hero-space-earth-mobile.avif?v=8 800w, /hero-space-earth.avif?v=8 1536w"
+            srcSet="/assets/hero-space-earth-mobile-v8.avif 800w, /assets/hero-space-earth-v8.avif 1536w"
             sizes="100vw"
           />
           <source
             type="image/webp"
-            srcSet="/hero-space-earth-mobile.webp?v=8 800w, /hero-space-earth.webp?v=8 1536w"
+            srcSet="/assets/hero-space-earth-mobile-v8.webp 800w, /assets/hero-space-earth-v8.webp 1536w"
             sizes="100vw"
           />
           <img

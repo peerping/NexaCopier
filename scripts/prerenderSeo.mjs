@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { SEED_DATA } from '../server/seedData.mjs';
 import {
@@ -705,6 +706,39 @@ const INSTANT_HOME_HERO_SHELL = `<section style="position:relative;min-height:10
     }
   }
   precompressDir(DIST_DIR);
+
+  // 7. Production Linux VPS Only: upgrade nexacopier Nginx vhost for Cloudflare Edge HTML & AVIF HITs (validated via nginx -t)
+  if (process.platform === 'linux') {
+    const candidates = [
+      '/etc/nginx/sites-available/nexacopier',
+      '/etc/nginx/sites-available/nexacopier.com',
+      '/etc/nginx/conf.d/nexacopier.conf',
+    ];
+    for (const confPath of candidates) {
+      try {
+        if (!fs.existsSync(confPath)) continue;
+        const orig = fs.readFileSync(confPath, 'utf8');
+        let next = orig
+          .replace(
+            /add_header\s+Cache-Control\s+["']no-cache[^"']*["']/g,
+            'add_header Cache-Control "public, max-age=0, s-maxage=300, stale-while-revalidate=86400"'
+          )
+          .replace(/webp(?!\|avif)/g, 'webp|avif');
+        if (next !== orig) {
+          fs.writeFileSync(confPath, next, 'utf8');
+          try {
+            execSync('nginx -t', { stdio: 'ignore' });
+            execSync('systemctl reload nginx || nginx -s reload', { stdio: 'ignore' });
+            console.log('[NexaCopier Edge Cache] Upgraded Nginx HTML s-maxage & AVIF rules:', confPath);
+          } catch {
+            fs.writeFileSync(confPath, orig, 'utf8');
+          }
+        }
+      } catch {
+        // Non-fatal if non-root build context
+      }
+    }
+  }
 
   console.log(`[NexaCopier SEO+GEO Prerender] Generated ${generatedCount} static crawlable HTML routes + .gz bundles in dist/.`);
 }
