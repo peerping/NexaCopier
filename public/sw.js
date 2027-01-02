@@ -4,13 +4,13 @@
  * - Stale-While-Revalidate (<10ms instant open + silent background refresh) for public SEO/marketing pages & /api/public/content
  * - Strictly bypasses /cockpit, /admin, and all dynamic /api/* endpoints so live trading & auth data is always 100% real-time.
  */
-const STATIC_CACHE = 'nexa-static-v2';
-const PAGE_CACHE = 'nexa-pages-v2';
+const STATIC_CACHE = 'nexa-static-v3';
+const PAGE_CACHE = 'nexa-pages-v3';
 
 const PRECACHE_URLS = [
   '/',
-  '/assets/hero-space-earth-v8.avif',
-  '/assets/hero-space-earth-mobile-v8.avif',
+  '/assets/hero-space-earth-orig.webp',
+  '/assets/hero-space-earth-mobile-orig.webp',
   '/favicon.svg',
 ];
 

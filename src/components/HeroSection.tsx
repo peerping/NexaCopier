@@ -15,26 +15,21 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       id="hero"
       className="hero-space-root relative min-h-screen flex flex-col justify-center items-center pt-28 pb-20 px-4 sm:px-6 text-white"
     >
-      {/* Background Earth-from-Space Horizon Image — Next-Gen AVIF (17KB mobile / 59KB desktop) + WebP fallback */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden">
+      {/* Background Earth-from-Space Horizon Image — Original Uncompressed WebP */}
+      <div className="absolute inset-0 pointer-events-none overflow-hidden bg-[#080d0f]">
         <picture>
           <source
-            type="image/avif"
-            srcSet="/assets/hero-space-earth-mobile-v8.avif 800w, /assets/hero-space-earth-v8.avif 1536w"
-            sizes="100vw"
-          />
-          <source
             type="image/webp"
-            srcSet="/assets/hero-space-earth-mobile-v8.webp 800w, /assets/hero-space-earth-v8.webp 1536w"
+            srcSet="/assets/hero-space-earth-mobile-orig.webp 960w, /assets/hero-space-earth-orig.webp 1920w"
             sizes="100vw"
           />
           <img
             src="/hero-space-earth.jpg?v=6"
             alt="Earth orbital sunrise from space"
-            width={1536}
-            height={864}
+            width={1920}
+            height={1080}
             fetchPriority="high"
-            decoding="sync"
+            decoding="async"
             className="w-full h-full object-cover object-center opacity-100 contrast-[1.05] saturate-[1.08] select-none"
           />
         </picture>
