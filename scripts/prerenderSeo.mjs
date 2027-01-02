@@ -41,7 +41,16 @@ function esc(str) {
 
 function buildPageHtml(
   baseTemplate,
-  { title, description, canonical, ogImage, extraJsonLd, bodyHtml, injectIntoRoot = false }
+  {
+    title,
+    description,
+    canonical,
+    ogImage,
+    extraJsonLd,
+    bodyHtml,
+    instantShellHtml = '',
+    injectIntoRoot = false,
+  }
 ) {
   let html = baseTemplate;
 
@@ -123,11 +132,10 @@ function buildPageHtml(
         () => `<div id="root">${bodyHtml}</div>`
       );
     } else {
-      // Standard browser HTML: anchor strictly to <div id="root"></div> + its adjacent body <noscript>
-      // so the <head> Google Fonts <noscript> and Vite <script type="module"> stay 100% untouched!
+      // Standard browser HTML: optional 100% inline-styled Instant Hero Shell inside #root (0ms FCP, zero unstyled flash!) + full SEO <noscript>
       html = html.replace(
         /<div id="root"><\/div>\s*<noscript>[\s\S]*?<\/noscript>/i,
-        () => `<div id="root"></div>\n    <noscript>${bodyHtml}</noscript>`
+        () => `<div id="root">${instantShellHtml}</div>\n    <noscript>${bodyHtml}</noscript>`
       );
     }
   }
@@ -390,7 +398,23 @@ function main() {
   fs.writeFileSync(path.join(DIST_DIR, '_spa_template.html'), cleanTemplate, 'utf8');
   let generatedCount = 0;
 
-  // 1. Pre-render Homepage (/)
+const INSTANT_HOME_HERO_SHELL = `<section style="position:relative;min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:112px 16px 80px;background:#080d0f url('data:image/webp;base64,UklGRrwAAABXRUJQVlA4ILAAAADQBgCdASowABsAPsFSoUsnpKMhqrgN+PAYCUAYoW1/e6MNBuSM5WWI5LostnPnz88zR9GUw+zis/h4mHzW5AAA/v7ht2v5fqwLQWKpt6RM/+Qqp1OmvPWxjMx8g4KcylpBuaIGkkSPpFD83SSUkLUav3WTNDPAPx0YJWNeSKLceDU3eFcuf1gh86p7sYv01DHTwr00Gzp/1bc70h3SzNBf0gh7ZIgeDAXLCQSMKAAAAA==') center/cover no-repeat;color:#ffffff;font-family:'Mona Sans',Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;overflow:hidden;text-align:center;">
+  <div style="position:absolute;inset:0;background:linear-gradient(to bottom,rgba(0,0,0,0.50),rgba(0,0,0,0.20),rgba(7,10,15,0.82));pointer-events:none;"></div>
+  <div style="position:relative;z-index:10;max-width:960px;margin:0 auto;display:flex;flex-direction:column;align-items:center;">
+    <h1 style="margin:0;font-size:clamp(2.25rem,5.4vw,4.625rem);font-weight:800;letter-spacing:-0.035em;line-height:1.06;color:#ffffff;text-shadow:0 6px 32px rgba(0,0,0,0.72);">
+      One Trade. Every Account.<span style="display:block;margin-top:8px;">Connected <span style="color:#10B981;">Instantly.</span></span>
+    </h1>
+    <p style="margin:24px auto 0;max-width:760px;font-size:clamp(1rem,1.5vw,1.1875rem);line-height:1.62;color:rgba(241,245,249,0.95);text-shadow:0 2px 18px rgba(0,0,0,0.8);">
+      NexaCopier is the best Trade Copier for <strong style="color:#fff;font-weight:500;">MT4, MT5, cTrader, DXtrade, Tradovate, NinjaTrader, Fortex, TradingView</strong> &amp; more. <span style="color:#6EE7B7;font-weight:600;">Quite Possible.</span>
+    </p>
+    <div style="margin-top:36px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:14px;">
+      <span style="display:inline-flex;align-items:center;gap:8px;padding:14px 30px;border-radius:9999px;background:#ffffff;color:#020617;font-weight:700;font-size:15px;box-shadow:0 0 40px rgba(16,185,129,0.38);">Start Free Trial →</span>
+      <span style="display:inline-flex;align-items:center;gap:8px;padding:14px 30px;border-radius:9999px;background:rgba(16,185,129,0.16);border:1px solid rgba(52,211,153,0.42);color:#ffffff;font-weight:600;font-size:15px;">Explore Features</span>
+    </div>
+  </div>
+</section>`;
+
+  // 1. Pre-render Homepage (/) with 0ms Instant Inline-Styled Hero Shell
   writeBothVariants(cleanTemplate, '/', {
     title: 'NexaCopier – Cloud Trade Copier for MT4 & MT5',
     description:
@@ -398,6 +422,7 @@ function main() {
     canonical: `${BASE_URL}/`,
     ogImage: `${BASE_URL}/og-image.jpg?v=2`,
     extraJsonLd: null,
+    instantShellHtml: INSTANT_HOME_HERO_SHELL,
     bodyHtml: renderHomeBodyHtml(),
   });
   generatedCount++;

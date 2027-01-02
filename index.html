@@ -254,24 +254,42 @@
     <link
       rel="preload"
       as="image"
-      type="image/webp"
-      href="/hero-space-earth.webp?v=7"
-      imagesrcset="/hero-space-earth-mobile.webp?v=7 960w, /hero-space-earth.webp?v=7 1920w"
+      type="image/avif"
+      href="/hero-space-earth.avif?v=8"
+      imagesrcset="/hero-space-earth-mobile.avif?v=8 800w, /hero-space-earth.avif?v=8 1536w"
       imagesizes="100vw"
       fetchpriority="high"
     />
     <link
-      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Mona+Sans:wght@400;500;600;700;800&family=Syne:wght@700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@1&family=Mona+Sans:wght@400;600;700;800&family=Syne:wght@800&display=swap"
       rel="stylesheet"
       media="print"
       onload="this.media='all'"
     />
     <noscript>
       <link
-        href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Mona+Sans:wght@400;500;600;700;800&family=Syne:wght@700;800&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@1&family=Mona+Sans:wght@400;600;700;800&family=Syne:wght@800&display=swap"
         rel="stylesheet"
       />
     </noscript>
+    <!-- Chromium Speculation Rules: Instant 0ms hover prefetch for public navigation pages -->
+    <script type="speculationrules">
+      {
+        "prefetch": [
+          {
+            "where": {
+              "and": [
+                { "href_matches": "/*" },
+                { "not": { "href_matches": "/cockpit*" } },
+                { "not": { "href_matches": "/admin*" } },
+                { "not": { "href_matches": "/api/*" } }
+              ]
+            },
+            "eagerness": "moderate"
+          }
+        ]
+      }
+    </script>
     <!-- Deferred Google Tag Manager (0ms impact on First Contentful Paint / LCP) -->
     <script>
       window.dataLayer = window.dataLayer || [];

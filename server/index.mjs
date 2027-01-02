@@ -67,6 +67,16 @@ import {
 // In-memory store for 6-digit Forgot Password codes (15-min TTL)
 const passwordResetStore = new Map();
 
+// High-speed RAM cache for pre-serialized + pre-gzipped /api/public/content responses (0.02ms hit)
+const publicContentMemCache = {
+  lite: { ts: 0, raw: '', gz: null },
+  full: { ts: 0, raw: '', gz: null },
+};
+function invalidatePublicContentCache() {
+  publicContentMemCache.lite.ts = 0;
+  publicContentMemCache.full.ts = 0;
+}
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -510,7 +520,7 @@ function triggerGitHubDeploy() {
   };
 
   const cmd =
-    'git fetch origin main && git reset --hard origin/main && npm install --no-audit --no-fund && npm run build && (if command -v go >/dev/null 2>&1 && [ -f server/mt5-direct/main.go ] && { [ ! -f /usr/local/bin/nexa-mt5-direct ] || [ -n "$(find server/mt5-direct -name "*.go" -newer /usr/local/bin/nexa-mt5-direct 2>/dev/null)" ]; }; then cd server/mt5-direct && HOME=/root GOPATH=/root/go GOCACHE=/root/.cache/go-build go mod tidy && HOME=/root GOPATH=/root/go GOCACHE=/root/.cache/go-build CGO_ENABLED=0 go build -ldflags="-s -w" -o /usr/local/bin/nexa-mt5-direct . && (systemctl restart nexacopier-mt5-direct || true); fi) && (systemctl restart nexacopier-api || true)';
+    'PREV_HEAD=$(git rev-parse HEAD) && git fetch origin main && git reset --hard origin/main && (if [ ! -d node_modules ] || git diff --name-only "$PREV_HEAD" HEAD | grep -q "package.json"; then npm install --no-audit --no-fund; fi) && npm run build && (if command -v go >/dev/null 2>&1 && [ -f server/mt5-direct/main.go ] && { [ ! -f /usr/local/bin/nexa-mt5-direct ] || [ -n "$(find server/mt5-direct -name "*.go" -newer /usr/local/bin/nexa-mt5-direct 2>/dev/null)" ]; }; then cd server/mt5-direct && HOME=/root GOPATH=/root/go GOCACHE=/root/.cache/go-build go mod tidy && HOME=/root GOPATH=/root/go GOCACHE=/root/.cache/go-build CGO_ENABLED=0 go build -ldflags="-s -w" -o /usr/local/bin/nexa-mt5-direct . && (systemctl restart nexacopier-mt5-direct || true); fi) && (systemctl restart nexacopier-api || true)';
 
   exec(cmd, { cwd: ROOT_DIR, maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
     deployInProgress = false;
@@ -552,6 +562,11 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://localhost:${PORT}`);
   const pathname = url.pathname.replace(/\/+$/, '') || '/';
   const method = req.method || 'GET';
+
+  // Auto-invalidate RAM public content cache whenever Admin CMS mutates settings, pricing, FAQs, or blog
+  if (pathname.startsWith('/api/admin/') && method !== 'GET') {
+    res.on('finish', () => invalidatePublicContentCache());
+  }
 
   try {
     const db = loadDb();
@@ -1909,40 +1924,48 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 401, { ok: false, error: 'Invalid admin email or password.' });
     }
 
-    // Public Bootstrap (used by homepage, pricing, blog, FAQs — supports ?lite=1 & gzip caching)
+    // Public Bootstrap (used by homepage, pricing, blog, FAQs — RAM pre-gzipped cache + Cloudflare Edge CDN cache)
     if (pathname === '/api/public/content' && method === 'GET') {
       const isLite = url.searchParams.get('lite') === '1';
-      const {
-        metaApiToken: _hiddenMeta,
-        paypalClientSecret: _hiddenPp,
-        stripeSecretKey: _hiddenStripe,
-        smtpPass: _hiddenSmtp,
-        ...publicSettings
-      } = db.settings || {};
-      const publishedBlog = (Array.isArray(db.blog) ? db.blog : []).filter(
-        (p) => p.status !== 'draft'
-      );
-      const payloadObj = {
-        settings: publicSettings,
-        pricing: db.pricing,
-        ...(isLite ? {} : { blog: publishedBlog }),
-        pricingFaqs: db.pricingFaqs,
-        generalFaqs: db.generalFaqs,
-      };
-      const rawJson = JSON.stringify(payloadObj);
+      const slot = isLite ? publicContentMemCache.lite : publicContentMemCache.full;
+      const nowMs = Date.now();
+
+      if (!slot.raw || nowMs - slot.ts > 15000) {
+        const {
+          metaApiToken: _hiddenMeta,
+          paypalClientSecret: _hiddenPp,
+          stripeSecretKey: _hiddenStripe,
+          smtpPass: _hiddenSmtp,
+          ...publicSettings
+        } = db.settings || {};
+        const publishedBlog = isLite
+          ? []
+          : (Array.isArray(db.blog) ? db.blog : []).filter((p) => p.status !== 'draft');
+        const payloadObj = {
+          settings: publicSettings,
+          pricing: db.pricing,
+          ...(isLite ? {} : { blog: publishedBlog }),
+          pricingFaqs: db.pricingFaqs,
+          generalFaqs: db.generalFaqs,
+        };
+        slot.raw = JSON.stringify(payloadObj);
+        slot.gz = slot.raw.length > 512 ? zlib.gzipSync(Buffer.from(slot.raw, 'utf8')) : null;
+        slot.ts = nowMs;
+      }
+
       const acceptEnc = String(req.headers['accept-encoding'] || '');
       const headers = {
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': 'public, max-age=30, stale-while-revalidate=300',
+        'CDN-Cache-Control': 'public, max-age=120, stale-while-revalidate=3600',
         'Access-Control-Allow-Origin': '*',
       };
-      if (acceptEnc.includes('gzip') && rawJson.length > 512) {
-        const gz = zlib.gzipSync(Buffer.from(rawJson, 'utf8'));
+      if (acceptEnc.includes('gzip') && slot.gz) {
         res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' });
-        return res.end(gz);
+        return res.end(slot.gz);
       }
       res.writeHead(200, headers);
-      return res.end(rawJson);
+      return res.end(slot.raw);
     }
 
     // Public Contact Inquiry Submission

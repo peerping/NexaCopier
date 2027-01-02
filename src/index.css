@@ -34,6 +34,9 @@
    ============================================================ */
 .hero-space-root {
   background-color: #080d0f;
+  background-image: url("data:image/webp;base64,UklGRrwAAABXRUJQVlA4ILAAAADQBgCdASowABsAPsFSoUsnpKMhqrgN+PAYCUAYoW1/e6MNBuSM5WWI5LostnPnz88zR9GUw+zis/h4mHzW5AAA/v7ht2v5fqwLQWKpt6RM/+Qqp1OmvPWxjMx8g4KcylpBuaIGkkSPpFD83SSUkLUav3WTNDPAPx0YJWNeSKLceDU3eFcuf1gh86p7sYv01DHTwr00Gzp/1bc70h3SzNBf0gh7ZIgeDAXLCQSMKAAAAA==");
+  background-size: cover;
+  background-position: center;
   position: relative;
   overflow: hidden;
 }

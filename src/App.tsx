@@ -226,16 +226,26 @@ export function App() {
   }, []);
 
   // Defer CMS content sync until browser is idle after initial Hero paint (0ms main-thread contention)
+  // Also pre-warm lazy route chunks during browser idle time so nav clicks open in 0ms!
   useEffect(() => {
     const needsBlogNow = currentPath.startsWith('/blog');
     if (needsBlogNow) {
       fetchPublicContent(true);
-      return;
+    } else {
+      const timer = window.setTimeout(() => {
+        fetchPublicContent(false);
+      }, 350);
+      const warmTimer = window.setTimeout(() => {
+        loadSupportedPlatforms();
+        loadBlog();
+        loadSolution();
+        loadAuthModal();
+      }, 1400);
+      return () => {
+        window.clearTimeout(timer);
+        window.clearTimeout(warmTimer);
+      };
     }
-    const timer = window.setTimeout(() => {
-      fetchPublicContent(false);
-    }, 350);
-    return () => window.clearTimeout(timer);
   }, [fetchPublicContent]);
 
   // Fetch full blog articles on demand if user navigates to /blog later in session
