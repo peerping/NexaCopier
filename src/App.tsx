@@ -17,9 +17,6 @@ const CrossPlatformSyncSection = lazy(() =>
     default: m.CrossPlatformSyncSection,
   }))
 );
-const LeadingCopierBanner = lazy(() =>
-  import('./components/LeadingCopierBanner').then((m) => ({ default: m.LeadingCopierBanner }))
-);
 const PricingSection = lazy(() =>
   import('./components/PricingSection').then((m) => ({ default: m.PricingSection }))
 );
@@ -541,10 +538,6 @@ export function App() {
                 onStartTrial={() => handleSelectPlanOrTrial('7-Day Free Trial')}
                 onNavigatePath={navigatePath}
               />
-            </div>
-
-            <div className="cv-auto">
-              <LeadingCopierBanner />
             </div>
 
             <div className="cv-auto">

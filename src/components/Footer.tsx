@@ -247,41 +247,6 @@ export const Footer: React.FC<FooterProps> = ({
             </div>
           </div>
 
-          {/* Supported Platform Direct SEO Cross-Links */}
-          <div className="py-6 border-b border-white/10">
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-400">
-              <a
-                href="/supported-platforms"
-                onClick={(e) => handleLink(e, '/supported-platforms')}
-                className="font-bold text-emerald-400 hover:underline"
-              >
-                Supported Trading Platforms:
-              </a>
-              {[
-                { label: 'MT4 Trade Copier', path: '/supported-platforms/mt4-trade-copier' },
-                { label: 'MT5 Trade Copier', path: '/supported-platforms/mt5-trade-copier' },
-                { label: 'cTrader Trade Copier', path: '/supported-platforms/ctrader-trade-copier' },
-                { label: 'DXtrade Trade Copier', path: '/supported-platforms/dxtrade-trade-copier' },
-                { label: 'TradeLocker Trade Copier', path: '/supported-platforms/tradelocker-trade-copier' },
-                { label: 'Tradovate Trade Copier', path: '/supported-platforms/tradovate-trade-copier' },
-                { label: 'NinjaTrader Trade Copier', path: '/supported-platforms/ninjatrader-trade-copier' },
-                { label: 'TradingView Trade Copier', path: '/supported-platforms/tradingview-trade-copier' },
-                { label: 'Fortex Trade Copier', path: '/supported-platforms/fortex-trade-copier' },
-                { label: 'FXCM Trade Copier', path: '/supported-platforms/fxcm-trade-copier' },
-                { label: 'LMAX Trade Copier', path: '/supported-platforms/lmax-trade-copier' },
-              ].map((plat) => (
-                <a
-                  key={plat.path}
-                  href={plat.path}
-                  onClick={(e) => handleLink(e, plat.path)}
-                  className="hover:text-white transition"
-                >
-                  {plat.label}
-                </a>
-              ))}
-            </div>
-          </div>
-
           {/* About NexaCopier & Risk Disclosure Prose */}
           <div className="py-8 border-b border-white/10 space-y-3 text-xs text-slate-500 leading-relaxed">
             <h5 className="text-slate-300 font-semibold text-xs uppercase tracking-wider">

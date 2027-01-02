@@ -5,7 +5,6 @@ import tailwindcss from '@tailwindcss/vite'
 const BELOW_FOLD_HOME = [
   '/components/HowToSection',
   '/components/CrossPlatformSyncSection',
-  '/components/LeadingCopierBanner',
   '/components/PricingSection',
   '/components/HaveQuestionsSection',
   '/components/TestimonialsMarquee',
